@@ -118,11 +118,17 @@ def parse_index(page: str) -> list[dict]:
         url = m.group(1).rstrip("/") + "/"
         title = re.sub(r"<[^>]+>", "", m.group(2)).strip()
         ym = re.search(r"-(\d{4})/$", url)
-        if not title or url in seen:
+        if not title or not ym or url in seen:
             continue
         seen.add(url)
         movies.append({"title": html.unescape(title), "year": int(ym.group(1)) if ym else None, "url": url})
     return movies
+
+
+def _clean_title(raw: str) -> str:
+    t = html.unescape(re.sub(r"<[^>]+>", "", raw)).strip()
+    t = re.sub(r"^Jump Scares in\s+", "", t, flags=re.I)
+    return re.sub(r"\s*\(\d{4}\)$", "", t)
 
 
 def parse_movie_page(page: str) -> dict:
@@ -131,13 +137,15 @@ def parse_movie_page(page: str) -> dict:
     title = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
     scares = []
     # Fallback list on the page: "00:18:00 – description", major ones in bold
-    for m in re.finditer(r"(<(?:strong|b)>)?\s*(\d{1,2}:\d{2}:\d{2})\s*[–—-]\s*(.*?)(?=<br|</p|</li|\n)", page):
+    # e.g. <p><strong>00:36:56 <span class="spoilerdescription">– A man walks ...</span>
+    for m in re.finditer(r"(<(?:strong|b)>)?\s*(\d{1,2}:\d{2}:\d{2})\s*(?:<(?:span|em|i)[^>]*>\s*)*[–—-]\s*(.*?)"
+                         r"(?=</span|<span|<br|</p|</li|\n)", page):
         desc = re.sub(r"<[^>]+>", "", m.group(3)).strip()
         scares.append({"t": m.group(2), "severity": "major" if m.group(1) else "minor", "desc": html.unescape(desc)})
     return {
         "imdb": imdb.group(1) if imdb else None,
         "srt_url": html.unescape(srt.group(1)) if srt else None,
-        "title": re.sub(r"<[^>]+>", "", title.group(1)).strip() if title else "",
+        "title": _clean_title(title.group(1)) if title else "",
         "page_scares": scares,
     }
 

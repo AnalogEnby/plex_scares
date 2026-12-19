@@ -76,3 +76,21 @@ def test_unreachable_site_fails_fast(monkeypatch):
             pass
     assert len(calls) == 1
     assert w._down_until > time.time()
+
+
+def test_parse_live_page_layout():
+    # Structure of a real movie page (Dec 2026): time, then a spoiler span with the description.
+    page = """<h1 class="entry-title">Jump Scares in Insidious (2010)</h1>
+<p><strong>Reviews:</strong> <a href="https://www.imdb.com/title/tt1591095/">IMDb</a></p>
+<a href="/subtitles/Insidious-2010.srt">Download</a>
+<p>00:13:35 <span class="spoilerdescription">– A ladder cracks.</span><span id="ad"></span></p>
+<p><strong>00:36:56 <span class="spoilerdescription">– A strange man walks through the bedroom.</span></strong></p>
+"""
+    info = w.parse_movie_page(page)
+    assert info["title"] == "Insidious"
+    assert info["imdb"] == "tt1591095"
+    assert info["srt_url"] == "/subtitles/Insidious-2010.srt"
+    assert info["page_scares"] == [
+        {"t": "00:13:35", "severity": "minor", "desc": "A ladder cracks."},
+        {"t": "00:36:56", "severity": "major", "desc": "A strange man walks through the bedroom."},
+    ]
