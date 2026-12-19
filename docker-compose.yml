@@ -1,0 +1,20 @@
+services:
+  plex-scares:
+    build: .
+    container_name: plex-scares
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    # Läuft mit derselben Benutzer-ID wie Plex, damit die Untertitel-Dateien
+    # beschreibbar sind (id -u / id -g auf dem Host).
+    user: "1000:1000"
+    environment:
+      PLEX_URL: "http://192.168.1.10:32400"
+      PLEX_TOKEN: ""
+      # Pfad wie Plex ihn sieht = Pfad in diesem Container
+      PATH_MAPPINGS: "/data/movies=/movies"
+      OPENSUBTITLES_API_KEY: ""
+      TZ: "Europe/Berlin"
+    volumes:
+      - ./config:/config
+      - /pfad/zu/deinen/filmen:/movies

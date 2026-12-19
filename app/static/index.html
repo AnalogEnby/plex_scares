@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#181211">
+  <title>Plex Scares</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="layout">
+    <!-- Navigation rail (desktop) -->
+    <nav class="rail" aria-label="Hauptnavigation">
+      <div class="rail-logo"><img src="/static/icon.svg" alt="" width="40" height="40"></div>
+      <button class="rail-item active" data-view="library">
+        <span class="rail-indicator"><span class="ms">movie</span></span>
+        <span class="rail-label">Filme</span>
+      </button>
+      <button class="rail-item" data-view="settings">
+        <span class="rail-indicator"><span class="ms">settings</span></span>
+        <span class="rail-label">Einstellungen</span>
+      </button>
+    </nav>
+
+    <main>
+      <!-- Library view -->
+      <section id="view-library" class="view">
+        <header class="top-bar">
+          <h1 class="headline-small">Plex Scares</h1>
+          <label class="search">
+            <span class="ms">search</span>
+            <input id="search" type="search" placeholder="Film suchen" autocomplete="off">
+          </label>
+        </header>
+
+        <div class="chip-row" id="library-chips" role="tablist"></div>
+        <div class="chip-row filters">
+          <button class="chip filter" id="filter-available" aria-pressed="false">
+            <span class="ms chip-check">check</span>Nur mit Jumpscare-Daten
+          </button>
+          <button class="chip filter" id="filter-todo" aria-pressed="false">
+            <span class="ms chip-check">check</span>Noch ohne Warnungen
+          </button>
+          <span class="label-large count" id="movie-count"></span>
+        </div>
+
+        <div id="library-state" class="empty-state" hidden></div>
+        <div class="grid" id="grid"></div>
+      </section>
+
+      <!-- Settings view -->
+      <section id="view-settings" class="view" hidden>
+        <header class="top-bar"><h1 class="headline-small">Einstellungen</h1></header>
+        <form id="settings-form" class="settings" autocomplete="off">
+          <div class="card outlined">
+            <h2 class="title-medium"><span class="ms">dns</span>Plex</h2>
+            <div class="field"><input name="plex_url" placeholder=" " required><label>Plex-URL</label></div>
+            <div class="field"><input name="plex_token" type="password" placeholder=" "><label>Plex-Token</label></div>
+            <div class="field"><textarea name="path_mappings" rows="2" placeholder=" "></textarea><label>Pfad-Zuordnung</label>
+              <p class="supporting">Eine Zeile pro Ordner: <code>Pfad in Plex=Pfad im Container</code>, z.&nbsp;B. <code>/data/movies=/movies</code>. Leer lassen, wenn beide gleich sind.</p></div>
+          </div>
+
+          <div class="card outlined">
+            <h2 class="title-medium"><span class="ms">subtitles</span>Normale Untertitel</h2>
+            <div class="row">
+              <div class="field"><input name="language" placeholder=" "><label>Sprache (ISO-Code)</label></div>
+              <div class="field"><input name="subtitle_sources" placeholder=" "><label>Quellen in Reihenfolge</label></div>
+            </div>
+            <p class="supporting">Quellen: <code>local</code> (Datei neben dem Film), <code>embedded</code> (Spur im Film), <code>opensubtitles</code>.</p>
+            <div class="field"><input name="opensubtitles_api_key" type="password" placeholder=" "><label>OpenSubtitles API-Key</label>
+              <p class="supporting">Kostenlos unter opensubtitles.com → Profil → API Consumers.</p></div>
+            <div class="row">
+              <div class="field"><input name="opensubtitles_username" placeholder=" "><label>OpenSubtitles Nutzername (optional)</label></div>
+              <div class="field"><input name="opensubtitles_password" type="password" placeholder=" "><label>Passwort (optional)</label></div>
+            </div>
+          </div>
+
+          <div class="card outlined">
+            <h2 class="title-medium"><span class="ms">warning</span>Jumpscare-Warnungen</h2>
+            <div class="row">
+              <div class="field"><input name="lead_seconds" type="number" min="1" max="30" placeholder=" "><label>Countdown (Sekunden)</label></div>
+              <div class="field"><input name="template" placeholder=" "><label>Text</label></div>
+            </div>
+            <p class="supporting">Platzhalter: <code>{n}</code> Sekunden, <code>{SEVERITY}</code>/<code>{Severity}</code> MAJOR/MINOR, <code>{bar}</code> ●●●○○</p>
+            <div class="row">
+              <label class="color-field"><input name="color_major" type="color"><span>Farbe heftige Jumpscares</span></label>
+              <label class="color-field"><input name="color_minor" type="color"><span>Farbe leichte Jumpscares</span></label>
+            </div>
+            <label class="switch-row"><span>Nur heftige Jumpscares warnen</span><input type="checkbox" name="major_only" class="switch"></label>
+            <label class="switch-row"><span>Warnungen oben im Bild anzeigen</span><input type="checkbox" name="position_top" class="switch"></label>
+            <div class="preview" id="style-preview" aria-hidden="true">
+              <div class="preview-warning"></div>
+              <div class="preview-dialog">I think there's something in the basement.</div>
+            </div>
+          </div>
+
+          <div class="card outlined">
+            <h2 class="title-medium"><span class="ms">description</span>Ausgabe-Datei</h2>
+            <div class="row">
+              <div class="field select"><select name="output_format">
+                <option value="srt">SRT (läuft überall)</option>
+                <option value="ass">ASS (genaue Farben und Position)</option>
+              </select><label>Format</label></div>
+              <div class="field"><input name="filename_suffix" placeholder=" "><label>Dateiname-Endung</label></div>
+            </div>
+            <div class="field select"><select name="merge_mode">
+              <option value="combined">Zusammengefasst (eine Zeile pro Moment, am kompatibelsten)</option>
+              <option value="separate">Getrennt (überlappende Untertitel)</option>
+            </select><label>Zusammenführen</label></div>
+            <p class="supporting">Beispiel: <code>Der Film (2020).mkv</code> → <code id="filename-example"></code>. Eine vorhandene Datei mit diesem Namen wird als <code>.orig</code> gesichert.</p>
+            <label class="switch-row"><span>Plex nach dem Speichern aktualisieren</span><input type="checkbox" name="refresh_plex" class="switch"></label>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn tonal" id="test-btn"><span class="ms">network_check</span>Verbindungen testen</button>
+            <button type="submit" class="btn filled"><span class="ms">save</span>Speichern</button>
+          </div>
+          <div id="test-results" class="test-results"></div>
+        </form>
+      </section>
+    </main>
+
+    <!-- Navigation bar (mobile) -->
+    <nav class="navbar" aria-label="Hauptnavigation">
+      <button class="nav-item active" data-view="library"><span class="rail-indicator"><span class="ms">movie</span></span><span class="label-medium">Filme</span></button>
+      <button class="nav-item" data-view="settings"><span class="rail-indicator"><span class="ms">settings</span></span><span class="label-medium">Einstellungen</span></button>
+    </nav>
+  </div>
+
+  <!-- Movie detail sheet -->
+  <dialog id="detail" class="sheet">
+    <div class="sheet-backdrop-art" id="detail-art"></div>
+    <div class="sheet-inner">
+      <button class="icon-btn close" id="detail-close" aria-label="Schließen"><span class="ms">close</span></button>
+      <div class="detail-head">
+        <img id="detail-poster" class="poster-lg" alt="">
+        <div>
+          <h2 class="headline-small" id="detail-title"></h2>
+          <p class="body-medium muted" id="detail-meta"></p>
+          <div id="detail-badges" class="badges"></div>
+        </div>
+      </div>
+      <div id="detail-body"></div>
+    </div>
+  </dialog>
+
+  <div id="snackbar" class="snackbar" role="status" aria-live="polite"></div>
+
+  <script src="/static/icons.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

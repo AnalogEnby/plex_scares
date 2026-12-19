@@ -1,0 +1,317 @@
+"use strict";
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try { msg = (await r.json()).detail || msg; } catch {}
+    throw new Error(msg);
+  }
+  const ct = r.headers.get("content-type") || "";
+  return ct.includes("json") ? r.json() : r.text();
+}
+
+let snackTimer;
+function snack(msg) {
+  const el = $("#snackbar");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(snackTimer);
+  snackTimer = setTimeout(() => el.classList.remove("show"), 4000);
+}
+
+const state = { libraries: [], library: null, movies: [], filterAvail: false, filterTodo: false, query: "", settings: null };
+const thumbUrl = (p, w = 300, h = 450) => p ? `/api/thumb?w=${w}&h=${h}&path=${encodeURIComponent(p)}` : "";
+
+/* ---------------------------------------------------------------- navigation */
+function showView(name) {
+  $$(".view").forEach((v) => (v.hidden = v.id !== `view-${name}`));
+  $$("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
+  if (name === "settings") loadSettings();
+  history.replaceState(null, "", name === "library" ? "#" : `#${name}`);
+}
+$$("[data-view]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+
+/* ---------------------------------------------------------------- library */
+async function loadLibraries() {
+  const st = $("#library-state");
+  try {
+    state.libraries = await api("/api/libraries");
+  } catch (e) {
+    st.hidden = false;
+    st.innerHTML = `<span class="ms">link_off</span><p class="title-medium">Keine Verbindung zu Plex</p><p class="body-medium">${esc(e.message)}</p>
+      <button class="btn tonal" onclick="showView('settings')"><span class="ms">settings</span>Einstellungen öffnen</button>`;
+    return;
+  }
+  if (!state.libraries.length) {
+    st.hidden = false;
+    st.innerHTML = `<span class="ms">video_library</span><p class="title-medium">Keine Film-Bibliothek gefunden</p>`;
+    return;
+  }
+  const chips = $("#library-chips");
+  chips.innerHTML = state.libraries.map((l) => `<button class="chip" role="tab" data-key="${esc(l.key)}" aria-selected="false">${esc(l.title)}</button>`).join("");
+  $$(".chip", chips).forEach((c) => c.addEventListener("click", () => selectLibrary(c.dataset.key)));
+  selectLibrary(localStorage.getItem("library") || state.libraries[0].key);
+}
+
+async function selectLibrary(key) {
+  if (!state.libraries.some((l) => l.key === key)) key = state.libraries[0].key;
+  state.library = key;
+  localStorage.setItem("library", key);
+  $$("#library-chips .chip").forEach((c) => c.setAttribute("aria-selected", c.dataset.key === key));
+  $("#library-state").hidden = true;
+  $("#grid").innerHTML = Array.from({ length: 18 }, () => `<div class="skeleton"></div>`).join("");
+  try {
+    state.movies = await api(`/api/libraries/${encodeURIComponent(key)}/movies`);
+  } catch (e) {
+    $("#grid").innerHTML = "";
+    $("#library-state").hidden = false;
+    $("#library-state").innerHTML = `<span class="ms">error</span><p>${esc(e.message)}</p>`;
+    return;
+  }
+  renderGrid();
+}
+
+function renderGrid() {
+  const q = state.query.trim().toLowerCase();
+  const list = state.movies
+    .filter((m) => !q || (m.title || "").toLowerCase().includes(q) || String(m.year || "").includes(q))
+    .filter((m) => !state.filterAvail || m.has_jumpscares)
+    .filter((m) => !state.filterTodo || !m.generated)
+    .sort((a, b) => (b.has_jumpscares === true) - (a.has_jumpscares === true) || (a.title || "").localeCompare(b.title || "", "de"));
+  $("#movie-count").textContent = `${list.length} ${list.length === 1 ? "Film" : "Filme"}`;
+  const st = $("#library-state");
+  st.hidden = list.length > 0;
+  if (!list.length) st.innerHTML = `<span class="ms">search_off</span><p class="title-medium">Keine Filme gefunden</p>`;
+  $("#grid").innerHTML = list.map((m) => {
+    let flag = "";
+    if (m.generated) flag = `<span class="flag done" title="Warnungs-Untertitel erstellt"><span class="ms">task_alt</span></span>`;
+    else if (m.has_jumpscares) flag = `<span class="flag ok" title="Jumpscare-Daten verfügbar"><span class="ms">bolt</span></span>`;
+    return `<button class="movie ${m.has_jumpscares === false ? "unavailable" : ""}" data-key="${esc(m.rating_key)}">
+      <img class="poster" loading="lazy" src="${thumbUrl(m.thumb)}" alt="">
+      ${flag}
+      <div class="meta"><div class="t">${esc(m.title)}</div><div class="y">${esc(m.year || "")}</div></div>
+    </button>`;
+  }).join("");
+  $$("#grid .movie").forEach((b) => b.addEventListener("click", () => openDetail(b.dataset.key)));
+}
+
+$("#search").addEventListener("input", (e) => { state.query = e.target.value; renderGrid(); });
+for (const [id, key] of [["#filter-available", "filterAvail"], ["#filter-todo", "filterTodo"]]) {
+  $(id).addEventListener("click", (e) => {
+    state[key] = !state[key];
+    e.currentTarget.setAttribute("aria-pressed", state[key]);
+    renderGrid();
+  });
+}
+
+/* ---------------------------------------------------------------- detail */
+const dlg = $("#detail");
+$("#detail-close").addEventListener("click", () => dlg.close());
+dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+
+function fmtDuration(ms) {
+  if (!ms) return "";
+  const m = Math.round(ms / 60000);
+  return `${Math.floor(m / 60)} Std. ${m % 60} Min.`;
+}
+const tcToSec = (t) => t.split(":").reduce((a, v) => a * 60 + Number(v), 0);
+
+async function openDetail(key, tmdbOverride) {
+  const base = state.movies.find((m) => String(m.rating_key) === String(key)) || {};
+  $("#detail-title").textContent = base.title || "";
+  $("#detail-meta").textContent = base.year || "";
+  $("#detail-poster").src = thumbUrl(base.thumb, 240, 360);
+  $("#detail-art").style.backgroundImage = base.art ? `url("${thumbUrl(base.art, 1280, 720)}")` : "none";
+  $("#detail-badges").innerHTML = "";
+  $("#detail-body").innerHTML = `<div class="progress"><div class="linear"></div><p class="body-medium muted">Lade Jumpscare-Daten …</p></div>`;
+  if (!dlg.open) dlg.showModal();
+  let m;
+  try {
+    m = await api(`/api/movies/${encodeURIComponent(key)}${tmdbOverride ? `?tmdb=${tmdbOverride}` : ""}`);
+  } catch (e) {
+    $("#detail-body").innerHTML = `<div class="result err"><span class="ms">error</span><div>${esc(e.message)}</div></div>`;
+    return;
+  }
+  renderDetail(m, tmdbOverride);
+}
+
+function renderDetail(m, tmdbOverride) {
+  $("#detail-meta").textContent = [m.year, fmtDuration(m.duration)].filter(Boolean).join(" · ");
+  const data = m.jumpscare_data;
+  const scares = data?.jumpscares || [];
+  const majors = scares.filter((s) => s.severity === "major").length;
+  const badges = [];
+  if (data) {
+    badges.push(`<span class="badge major"><span class="ms">bolt</span>${majors} heftig</span>`);
+    badges.push(`<span class="badge"><span class="ms">notifications</span>${scares.length - majors} leicht</span>`);
+  }
+  if (m.generated) badges.push(`<span class="badge"><span class="ms">task_alt</span>Erstellt</span>`);
+  $("#detail-badges").innerHTML = badges.join("");
+
+  let html = "";
+  if (!data) {
+    html += `<div class="result err"><span class="ms">help</span><div>${esc(m.jumpscare_error || "Keine Jumpscare-Daten.")}<br>
+      Falls Plex den falschen Film erkannt hat, kannst du die TMDB-ID von whenjumpscare.com selbst eintragen.</div></div>`;
+  } else {
+    const total = Math.max((m.duration || 0) / 1000, ...scares.map((s) => tcToSec(s.t) + 60));
+    html += `<div class="section"><p class="section-title">Wann es knallt</p>
+      <div class="timeline">${scares.map((s) => `<i class="${s.severity === "major" ? "major" : ""}" style="left:${(tcToSec(s.t) / total) * 100}%" title="${esc(s.t)} ${esc(s.desc)}"></i>`).join("")}</div>
+      <div class="timeline-legend"><span>0:00</span><a href="${esc(data.url)}" target="_blank" rel="noopener" class="btn text" style="height:auto">whenjumpscare.com <span class="ms" style="font-size:16px;margin:0">open_in_new</span></a><span>${fmtDuration(total * 1000)}</span></div>
+      <details><summary>Alle Zeitpunkte anzeigen (Spoiler!)<span class="ms">expand_more</span></summary>
+        <ul class="list-scares">${scares.map((s) => `<li><span class="tc">${esc(s.t)}</span><span class="sev ${s.severity}">${s.severity === "major" ? "HEFTIG" : "leicht"}</span><span>${esc(s.desc)}</span></li>`).join("")}</ul>
+      </details></div>`;
+  }
+
+  html += `<div class="section inline-fields">
+      <div class="field"><input id="opt-offset" type="number" step="0.5" value="${m.generated?.offset || 0}" placeholder=" "><label>Zeitversatz (Sekunden)</label>
+        <p class="supporting">Positiv, wenn deine Fassung später dran ist.</p></div>
+      <div class="field"><input id="opt-tmdb" type="number" value="${esc(tmdbOverride || m.tmdb_id || "")}" placeholder=" "><label>TMDB-ID</label>
+        <p class="supporting">Nur ändern, wenn Plex den Film falsch zugeordnet hat.</p></div>
+    </div>`;
+
+  if (!m.folder_ok) {
+    html += `<div class="result err"><span class="ms">folder_off</span><div>Der Film-Ordner ist im Container nicht beschreibbar:<br><code>${esc(m.local_path || "keine Datei")}</code><br>Prüfe Volume und Pfad-Zuordnung in den Einstellungen.</div></div>`;
+  } else {
+    html += `<p class="supporting" style="margin:12px 0 0">Wird gespeichert als <code>${esc(m.output_path)}</code></p>`;
+  }
+
+  html += `<div class="cta">
+      <button class="btn filled large" id="go" ${data && m.folder_ok ? "" : "disabled"}><span class="ms">bolt</span>Jumpscare-Untertitel erstellen</button>
+      ${m.generated ? `<button class="btn outlined" id="remove"><span class="ms">delete</span>Entfernen</button>` : ""}
+    </div>
+    <div id="job"></div>`;
+  $("#detail-body").innerHTML = html;
+
+  $("#opt-tmdb").addEventListener("change", (e) => {
+    const v = parseInt(e.target.value, 10);
+    if (v && v !== m.tmdb_id) openDetail(m.rating_key, v);
+  });
+  $("#go")?.addEventListener("click", () => runJob(m, false));
+  $("#remove")?.addEventListener("click", async () => {
+    try {
+      const r = await api(`/api/movies/${encodeURIComponent(m.rating_key)}/subtitle`, { method: "DELETE" });
+      snack(r.restored ? "Entfernt, ursprüngliche Untertitel wiederhergestellt" : "Warnungs-Untertitel entfernt");
+      const mm = state.movies.find((x) => String(x.rating_key) === String(m.rating_key));
+      if (mm) mm.generated = false;
+      renderGrid();
+      openDetail(m.rating_key);
+    } catch (e) { snack(e.message); }
+  });
+}
+
+async function runJob(m, warningsOnly) {
+  const go = $("#go");
+  go.disabled = true;
+  const box = $("#job");
+  box.innerHTML = `<div class="progress"><div class="linear"></div><ul class="log"></ul><div class="out"></div></div>`;
+  const body = {
+    rating_key: String(m.rating_key),
+    offset_seconds: parseFloat($("#opt-offset").value) || 0,
+    tmdb_id: parseInt($("#opt-tmdb").value, 10) || null,
+    warnings_only: warningsOnly,
+  };
+  let job;
+  try {
+    job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+  } catch (e) {
+    box.querySelector(".out").innerHTML = `<div class="result err"><span class="ms">error</span><div>${esc(e.message)}</div></div>`;
+    go.disabled = false;
+    return;
+  }
+  while (job.status === "running") {
+    await new Promise((r) => setTimeout(r, 700));
+    try { job = await api(`/api/jobs/${job.id}`); } catch { continue; }
+    box.querySelector(".log").innerHTML = job.log.map((l) => `<li><span class="ms">chevron_right</span>${esc(l.msg)}</li>`).join("");
+  }
+  const bar = box.querySelector(".linear");
+  setTimeout(() => box.querySelector(".out").scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+  if (job.status === "done") {
+    bar.classList.add("done");
+    box.querySelector(".out").innerHTML = `<div class="result ok"><span class="ms">task_alt</span><div><strong>Fertig!</strong> ${job.result.jumpscares} Warnungen eingebaut.<br><code>${esc(job.result.path)}</code></div></div>`;
+    snack(`„${m.title}“: Jumpscare-Untertitel gespeichert`);
+    const mm = state.movies.find((x) => String(x.rating_key) === String(m.rating_key));
+    if (mm) { mm.generated = true; renderGrid(); }
+    go.disabled = false;
+  } else {
+    bar.classList.add("error");
+    const noSubs = (job.error || "").includes("nur mit den");
+    box.querySelector(".out").innerHTML = `<div class="result err"><span class="ms">error</span><div>${esc(job.error)}
+      ${noSubs ? `<div class="cta" style="margin-top:8px"><button class="btn tonal" id="warn-only"><span class="ms">warning</span>Nur Warnungen erstellen</button></div>` : ""}</div></div>`;
+    $("#warn-only")?.addEventListener("click", () => runJob(m, true));
+    go.disabled = false;
+  }
+}
+
+/* ---------------------------------------------------------------- settings */
+const form = $("#settings-form");
+
+async function loadSettings() {
+  try {
+    state.settings = await api("/api/settings");
+  } catch (e) { snack(e.message); return; }
+  for (const [k, v] of Object.entries(state.settings)) {
+    const el = form.elements[k];
+    if (!el) continue;
+    if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? "";
+  }
+  updatePreview();
+}
+
+function formData() {
+  const out = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    out[el.name] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value;
+  }
+  return out;
+}
+
+function updatePreview() {
+  const d = formData();
+  const n = 3;
+  const lead = Math.max(1, d.lead_seconds || 5);
+  let txt = (d.template || "").replaceAll("{n}", n).replaceAll("{SEVERITY}", "MAJOR").replaceAll("{Severity}", "Major").replaceAll("{severity}", "major")
+    .replaceAll("{bar}", "●".repeat(n) + "○".repeat(Math.max(0, lead - n)));
+  const w = $("#style-preview .preview-warning");
+  w.textContent = txt;
+  w.style.color = d.color_major;
+  $("#style-preview").classList.toggle("top", !!d.position_top);
+  const ext = d.output_format === "ass" ? ".ass" : ".srt";
+  let suf = d.filename_suffix || "";
+  if (suf && !suf.startsWith(".")) suf = "." + suf;
+  $("#filename-example").textContent = `Der Film (2020)${suf}${ext}`;
+}
+form.addEventListener("input", updatePreview);
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(formData()) });
+    snack("Einstellungen gespeichert");
+    loadLibraries();
+  } catch (err) { snack(err.message); }
+});
+
+$("#test-btn").addEventListener("click", async () => {
+  const out = $("#test-results");
+  out.innerHTML = `<div class="progress"><div class="linear"></div></div>`;
+  try {
+    await api("/api/settings", { method: "PUT", body: JSON.stringify(formData()) });
+    const r = await api("/api/settings/test", { method: "POST" });
+    const names = { plex: "Plex", whenjumpscare: "whenjumpscare.com", opensubtitles: "OpenSubtitles" };
+    out.innerHTML = Object.entries(r).map(([k, v]) =>
+      `<div class="result ${v.ok ? "ok" : "err"}"><span class="ms">${v.ok ? "check_circle" : "error"}</span><div><strong>${names[k]}:</strong> ${esc(v.msg)}</div></div>`).join("");
+  } catch (e) {
+    out.innerHTML = `<div class="result err"><span class="ms">error</span><div>${esc(e.message)}</div></div>`;
+  }
+});
+
+/* ---------------------------------------------------------------- start */
+showView(location.hash === "#settings" ? "settings" : "library");
+window.addEventListener("hashchange", () => showView(location.hash === "#settings" ? "settings" : "library"));
+loadLibraries();
