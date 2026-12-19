@@ -18,9 +18,19 @@ import httpx
 from .i18n import AppError, tr
 from .subtitles import decode_bytes, parse_srt
 
-LANG3 = {"en": ["eng", "en", "english"], "de": ["ger", "deu", "de", "german", "deutsch"],
-         "fr": ["fre", "fra", "fr", "french"], "es": ["spa", "es", "spanish"],
-         "it": ["ita", "it", "italian"], "nl": ["dut", "nld", "nl", "dutch"]}
+# ISO 639-1 -> other spellings that show up in subtitle file names and stream tags
+LANG3 = {
+    "en": ["eng", "en", "english"], "de": ["ger", "deu", "de", "german", "deutsch"],
+    "fr": ["fre", "fra", "fr", "french"], "es": ["spa", "es", "spanish", "espanol"],
+    "it": ["ita", "it", "italian"], "nl": ["dut", "nld", "nl", "dutch"],
+    "pt": ["por", "pt", "portuguese", "pob", "pt-br"], "pl": ["pol", "pl", "polish"],
+    "sv": ["swe", "sv", "swedish"], "da": ["dan", "da", "danish"], "no": ["nor", "nob", "no", "nb", "norwegian"],
+    "fi": ["fin", "fi", "finnish"], "cs": ["cze", "ces", "cs", "czech"], "hu": ["hun", "hu", "hungarian"],
+    "ro": ["rum", "ron", "ro", "romanian"], "el": ["gre", "ell", "el", "greek"], "tr": ["tur", "tr", "turkish"],
+    "ru": ["rus", "ru", "russian"], "uk": ["ukr", "uk", "ukrainian"], "ja": ["jpn", "ja", "japanese"],
+    "ko": ["kor", "ko", "korean"], "zh": ["chi", "zho", "zh", "chinese"], "ar": ["ara", "ar", "arabic"],
+    "he": ["heb", "he", "hebrew"], "hi": ["hin", "hi", "hindi"],
+}
 
 UA = "plex_scares v1.0"
 OS_API = "https://api.opensubtitles.com/api/v1"

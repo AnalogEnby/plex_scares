@@ -22,7 +22,9 @@ TV, phone, web.
 - **One click per movie** in a Material 3 web UI (light and dark, English and German).
 - **Jumpscare times from [whenjumpscare.com](https://www.whenjumpscare.com)**, the community
   database of jumpscare timestamps. Movies are matched through the TMDB ID that Plex already knows,
-  and the library view shows which of your movies have data.
+  and the library view shows which of your movies have data. Movies that aren't there are looked up
+  on [wheresthejump.com](https://wheresthejump.com) as a fallback (matched by title and year, verified
+  through the IMDb ID). The generated subtitles look exactly the same, whichever source the times come from.
 - **A real countdown** instead of a single notice, with a colour gradient from orange to blood red.
   Optionally the regular subtitles turn red for the last two seconds and go back to white after the scare.
 - **Two modes**
@@ -33,6 +35,8 @@ TV, phone, web.
 - **Automatic offset detection.** Digital releases often run a few seconds off. Plex Scares listens
   to the movie's audio track for sudden loudness jumps and lines them up with the known jumpscare
   times, so you don't have to get scared once to find the right offset.
+- **Subtitle language** of your choice (25 languages): one fixed language for all movies, or pick it
+  per movie.
 - **Plex-friendly files.** ASS (exact colours, warnings at the top, dialogue at the bottom) or SRT.
   Saved as `Movie.en.forced.ass` by default, so Plex labels it *English (Forced)* and turns it on
   automatically. An existing subtitle file with the same name is backed up and restored when you remove
@@ -100,7 +104,9 @@ All settings can be changed in the web UI. Environment variables set the default
 | `OPENSUBTITLES_API_KEY` | | API key from opensubtitles.com |
 | `OPENSUBTITLES_USERNAME` / `_PASSWORD` | | optional, for more downloads |
 | `SUBTITLE_SOURCES` | `local,embedded,opensubtitles` | where regular subtitles come from, in order |
-| `SUBTITLE_LANGUAGE` | `en` | language of the regular subtitles and the file name |
+| `SUBTITLE_LANGUAGE` | `en` | language of the regular subtitles and the file name (ISO 639-1, e.g. `de`) |
+| `LANGUAGE_MODE` | `fixed` | `fixed` (always `SUBTITLE_LANGUAGE`) or `per_movie` (choose in each movie's dialog) |
+| `JUMPSCARE_SOURCES` | `whenjumpscare,wheresthejump` | where jumpscare times come from, in order |
 | `OUTPUT_FORMAT` | `ass` | `ass` or `srt` |
 | `SUBTITLE_FLAG` | `forced` | `forced`, `sdh` or empty; part of the file name and the track name in Plex |
 | `LEAD_SECONDS` | `5` | length of the countdown |
@@ -129,6 +135,9 @@ All settings can be changed in the web UI. Environment variables set the default
 - **whenjumpscare.com** has no official API. Plex Scares reads the public movie pages (the same data
   the site's own "Download .SRT" button uses) and caches them. Please be kind to it, consider
   [supporting the site](https://ko-fi.com/whenjumpscare), and add missing jumpscares there.
+- **wheresthejump.com** is only asked when whenjumpscare.com has nothing. Plex Scares respects its
+  robots.txt crawl delay (one request every 20 seconds) and caches pages for a week, so the first
+  lookup of a movie can take a little while.
 
 ## Releases
 
@@ -148,9 +157,14 @@ Needs `ffmpeg` on the PATH for embedded subtitles and offset detection.
 
 ## Credits
 
-- Jumpscare data: [whenjumpscare.com](https://www.whenjumpscare.com) and its contributors.
+- Jumpscare data: [whenjumpscare.com](https://www.whenjumpscare.com) and its contributors,
+  [Where's the Jump?](https://wheresthejump.com).
 - Subtitles: [OpenSubtitles.com](https://www.opensubtitles.com).
 - Icons: [Material Symbols](https://fonts.google.com/icons) (Apache License 2.0).
 - Font: [Roboto Flex](https://github.com/googlefonts/roboto-flex) (SIL Open Font License 1.1, see `app/static/roboto-flex-LICENSE.txt`).
 
-Plex Scares is not affiliated with Plex, whenjumpscare.com or OpenSubtitles.
+Plex Scares is not affiliated with Plex, whenjumpscare.com, Where's the Jump? or OpenSubtitles.
+
+## License
+
+[MIT](LICENSE)

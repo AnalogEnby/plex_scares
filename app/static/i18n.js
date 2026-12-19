@@ -11,7 +11,9 @@ const I18N = {
     "set.title": "Settings", "set.general": "General", "set.ui_language": "Language",
     "set.plex_url": "Plex URL", "set.plex_token": "Plex token", "set.path_mappings": "Path mapping",
     "set.path_help": "One line per folder: <code>path in Plex=path in this container</code>, e.g. <code>/data/movies=/movies</code>. Leave empty if both are the same.",
-    "set.subs": "Regular subtitles", "set.language": "Language (ISO code)", "set.sources": "Sources in order",
+    "set.subs": "Regular subtitles", "set.language": "Subtitle language",
+    "set.lang_mode": "Language per movie", "set.lang_fixed": "Same language for all movies", "set.lang_per_movie": "Choose for each movie",
+    "det.language": "Subtitle language", "set.sources": "Sources in order",
     "set.sources_help": "Sources: <code>local</code> (file next to the movie), <code>embedded</code> (track inside the movie), <code>opensubtitles</code>.",
     "set.os_key": "OpenSubtitles API key", "set.os_key_help": "Free at opensubtitles.com → Profile → API consumers.",
     "set.os_user": "OpenSubtitles username (optional)", "set.os_pass": "Password (optional)",
@@ -67,7 +69,9 @@ const I18N = {
     "set.title": "Einstellungen", "set.general": "Allgemein", "set.ui_language": "Sprache",
     "set.plex_url": "Plex-URL", "set.plex_token": "Plex-Token", "set.path_mappings": "Pfad-Zuordnung",
     "set.path_help": "Eine Zeile pro Ordner: <code>Pfad in Plex=Pfad im Container</code>, z.&nbsp;B. <code>/data/movies=/movies</code>. Leer lassen, wenn beide gleich sind.",
-    "set.subs": "Normale Untertitel", "set.language": "Sprache (ISO-Code)", "set.sources": "Quellen in Reihenfolge",
+    "set.subs": "Normale Untertitel", "set.language": "Untertitel-Sprache",
+    "set.lang_mode": "Sprache pro Film", "set.lang_fixed": "Eine Sprache für alle Filme", "set.lang_per_movie": "Für jeden Film wählen",
+    "det.language": "Untertitel-Sprache", "set.sources": "Quellen in Reihenfolge",
     "set.sources_help": "Quellen: <code>local</code> (Datei neben dem Film), <code>embedded</code> (Spur im Film), <code>opensubtitles</code>.",
     "set.os_key": "OpenSubtitles API-Key", "set.os_key_help": "Kostenlos unter opensubtitles.com → Profil → API Consumers.",
     "set.os_user": "OpenSubtitles Nutzername (optional)", "set.os_pass": "Passwort (optional)",
@@ -114,6 +118,20 @@ const I18N = {
     "dur": "{h} Std. {m} Min.",
   },
 };
+
+const SUB_LANGS = ["en", "de", "fr", "es", "it", "nl", "pt", "pl", "sv", "da", "no", "fi", "cs", "hu", "ro", "el",
+  "tr", "ru", "uk", "ja", "ko", "zh", "ar", "he", "hi"];
+
+function langName(code) {
+  try { return new Intl.DisplayNames([LANG], { type: "language" }).of(code); } catch { return code; }
+}
+
+function langOptions(selected) {
+  const codes = SUB_LANGS.includes(selected) || !selected ? SUB_LANGS : [selected, ...SUB_LANGS];
+  return codes.map((c) => ({ c, n: langName(c) }))
+    .sort((a, b) => a.n.localeCompare(b.n, LANG))
+    .map(({ c, n }) => `<option value="${c}" ${c === selected ? "selected" : ""}>${n}</option>`).join("");
+}
 
 let LANG = localStorage.getItem("ui_language") || "en";
 

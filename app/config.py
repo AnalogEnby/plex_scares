@@ -29,8 +29,10 @@ def defaults() -> dict:
         "opensubtitles_api_key": os.environ.get("OPENSUBTITLES_API_KEY", ""),
         "opensubtitles_username": os.environ.get("OPENSUBTITLES_USERNAME", ""),
         "opensubtitles_password": os.environ.get("OPENSUBTITLES_PASSWORD", ""),
+        "jumpscare_sources": os.environ.get("JUMPSCARE_SOURCES", "whenjumpscare,wheresthejump"),
         "subtitle_sources": os.environ.get("SUBTITLE_SOURCES", "local,embedded,opensubtitles"),
         "language": os.environ.get("SUBTITLE_LANGUAGE", "en"),
+        "language_mode": os.environ.get("LANGUAGE_MODE", "fixed"),  # fixed | per_movie
         "ui_language": os.environ.get("UI_LANGUAGE", "en"),  # en | de
         "output_format": os.environ.get("OUTPUT_FORMAT", "ass"),  # ass | srt
         # Movie.<language>[.<flag>].ass  — flag: "forced", "sdh" or "" (Plex shows it in the track name)

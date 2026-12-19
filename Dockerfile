@@ -1,6 +1,7 @@
 FROM python:3.12-slim
 
 LABEL org.opencontainers.image.source="https://github.com/AnalogEnby/plex_scares"
+LABEL org.opencontainers.image.licenses="MIT"
 
 ARG APP_VERSION=dev
 
