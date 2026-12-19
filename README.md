@@ -17,32 +17,31 @@ Eine kleine Web-App im Docker-Container, die für Filme aus deiner Plex-Biblioth
 
 ## Installation
 
-```yaml
-# docker-compose.yml
-services:
-  plex-scares:
-    build: https://github.com/AnalogEnby/plex_scares.git
-    container_name: plex-scares
-    restart: unless-stopped
-    ports:
-      - "8765:8765"
-    user: "1000:1000"          # dieselbe Benutzer-ID, der deine Film-Ordner gehören
-    environment:
-      PLEX_URL: "http://192.168.1.10:32400"
-      PLEX_TOKEN: "dein-plex-token"
-      PATH_MAPPINGS: "/data/movies=/movies"
-      OPENSUBTITLES_API_KEY: ""
-    volumes:
-      - ./config:/config
-      - /pfad/zu/deinen/filmen:/movies
-```
+Fertige Images liegen in der GitHub Container Registry:
+`ghcr.io/analogenby/plex_scares` (für amd64 und arm64).
 
-```bash
-docker compose up -d --build
-```
+| Tag | Inhalt |
+| --- | --- |
+| `latest` | neuestes Release |
+| `1.2.3`, `1.2`, `1` | bestimmte Version |
+| `edge` | aktueller Stand von `main` |
+
+### Mit Arcane oder Docker Compose
+
+Nimm die [`docker-compose.yml`](docker-compose.yml) aus diesem Repo als Projekt und
+trag die Werte aus [`.env.example`](.env.example) als Umgebungsvariablen ein
+(in Arcane im Projekt unter *Environment*, sonst als `.env` daneben). Wichtig sind
+`PLEX_URL`, `PLEX_TOKEN`, `MOVIES_PATH`, `PATH_MAPPINGS` und `PUID`/`PGID`.
+
+`PUID`/`PGID` sind die Benutzer- und Gruppen-ID, der deine Film-Ordner gehören
+(auf dem Host `id -u` und `id -g`). Der Container läuft mit diesen Rechten, damit er
+die Untertitel neben die Filme schreiben darf.
 
 Dann im Browser `http://<server>:8765` öffnen. Alle Einstellungen lassen sich auch
 in der Web-UI unter **Einstellungen** ändern und mit **Verbindungen testen** prüfen.
+
+Da das Repo privat ist, ist auch das Image privat. Arcane braucht dafür Zugriff auf
+deine GHCR-Registry (Benutzername + Personal Access Token mit `read:packages`).
 
 ### Pfad-Zuordnung
 
@@ -105,6 +104,18 @@ Downloads pro Tag möglich, mit Nutzername und Passwort mehr.
 * whenjumpscare.com hat keine offizielle API. Die App liest die öffentlichen
   Filmseiten (wie es auch der Download-Knopf der Seite tut) und speichert sie
   eine Stunde zwischen.
+
+## Releases
+
+Ein neues Release mit Docker-Image entsteht auf einem von zwei Wegen:
+
+* **Tag pushen:** `git tag v1.2.0 && git push origin v1.2.0`
+* **Von Hand:** auf GitHub unter *Actions → Test, Docker-Image & Release → Run workflow*
+  die Version (z. B. `1.2.0`) eintragen.
+
+Die Action führt die Tests aus, baut das Image für amd64 und arm64, schiebt es als
+`1.2.0`, `1.2`, `1` und `latest` nach GHCR und legt ein GitHub-Release mit
+automatischen Release-Notes an. Jeder Push auf `main` aktualisiert außerdem `edge`.
 
 ## Entwicklung
 
