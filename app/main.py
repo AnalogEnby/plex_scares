@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import httpx
@@ -177,7 +178,7 @@ def preview(req: PreviewRequest):
 
 @app.get("/healthz")
 def healthz():
-    return {"ok": True}
+    return {"ok": True, "version": os.environ.get("APP_VERSION", "dev")}
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

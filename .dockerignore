@@ -1,4 +1,6 @@
 .git
+.github
+.env
 tests
 config
 __pycache__

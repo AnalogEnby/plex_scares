@@ -294,6 +294,7 @@ form.addEventListener("submit", async (e) => {
     state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(formData()) });
     snack("Einstellungen gespeichert");
     loadLibraries();
+api("/healthz").then((h) => { $("#app-version").textContent = `Plex Scares ${h.version}`; }).catch(() => {});
   } catch (err) { snack(err.message); }
 });
 
@@ -315,3 +316,4 @@ $("#test-btn").addEventListener("click", async () => {
 showView(location.hash === "#settings" ? "settings" : "library");
 window.addEventListener("hashchange", () => showView(location.hash === "#settings" ? "settings" : "library"));
 loadLibraries();
+api("/healthz").then((h) => { $("#app-version").textContent = `Plex Scares ${h.version}`; }).catch(() => {});
