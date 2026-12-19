@@ -10,6 +10,8 @@ import uuid
 from pathlib import Path
 
 from . import config, whenjumpscare
+from . import offset as offset_mod
+from .i18n import AppError, error_text, tr
 from .plex import Plex
 from .sources import get_dialogue, is_writable_dir
 from .subtitles import WarningStyle, merge_ass, merge_srt, parse_srt
@@ -59,9 +61,9 @@ def style_from(settings: dict, offset: float = 0.0) -> WarningStyle:
 
 def output_path(video: Path, settings: dict) -> Path:
     ext = ".ass" if settings.get("output_format") == "ass" else ".srt"
-    suffix = settings.get("filename_suffix", ".en") or ""
-    if suffix and not suffix.startswith("."):
-        suffix = "." + suffix
+    lang = (settings.get("language") or "en").strip().lower()
+    flag = (settings.get("subtitle_flag") or "").strip().lower()
+    suffix = f".{lang}" + (f".{flag}" if flag in ("forced", "sdh") else "")
     return video.with_name(video.stem + suffix + ext)
 
 
@@ -69,42 +71,103 @@ def get_job(job_id: str) -> dict | None:
     return _jobs.get(job_id)
 
 
-def start(rating_key: str, offset: float = 0.0, tmdb_override: int | None = None,
-          warnings_only: bool = False) -> dict:
-    job = {"id": uuid.uuid4().hex[:12], "rating_key": rating_key, "status": "running",
+def _new_job(kind: str, rating_key: str) -> dict:
+    job = {"id": uuid.uuid4().hex[:12], "kind": kind, "rating_key": rating_key, "status": "running",
            "log": [], "started": time.time(), "result": None, "error": None}
     _jobs[job["id"]] = job
-    threading.Thread(target=_run, args=(job, offset, tmdb_override, warnings_only), daemon=True).start()
     return job
 
 
-def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: bool) -> None:
-    def log(msg: str) -> None:
-        job["log"].append({"t": time.time(), "msg": msg})
+def start(rating_key: str, offset: float = 0.0, tmdb_override: int | None = None,
+          warnings_only: bool = False, auto_offset: bool = False) -> dict:
+    job = _new_job("create", rating_key)
+    threading.Thread(target=_run, args=(job, offset, tmdb_override, warnings_only, auto_offset),
+                     daemon=True).start()
+    return job
 
+
+def start_detect(rating_key: str, tmdb_override: int | None = None) -> dict:
+    job = _new_job("detect", rating_key)
+    threading.Thread(target=_run_detect, args=(job, tmdb_override), daemon=True).start()
+    return job
+
+
+def _logger(job: dict, lang: str):
+    def log(key: str, **kw) -> None:
+        job["log"].append({"t": time.time(), "msg": tr(lang, key, **kw)})
+    return log
+
+
+def _prepare(job: dict, settings: dict, tmdb_override: int | None, log, need_write: bool = True):
+    plex = Plex(settings["plex_url"], settings["plex_token"])
+    log("job.load_movie")
+    movie = plex.movie(job["rating_key"])
+    if not movie["files"]:
+        raise AppError("job.no_file")
+    video = Path(config.map_path(movie["files"][0], settings))
+    folder_ok = is_writable_dir(video.parent) if need_write else video.exists()
+    if not folder_ok:
+        raise AppError("job.folder", folder=str(video.parent))
+    tmdb_id = tmdb_override or movie["tmdb_id"]
+    if not tmdb_id:
+        raise AppError("job.no_tmdb")
+    log("job.load_scares")
+    data = whenjumpscare.fetch_movie(int(tmdb_id))
+    scares = whenjumpscare.to_jumpscares(data)
+    if not scares:
+        raise AppError("job.no_scares")
+    majors = sum(1 for s in scares if s.severity == "major")
+    log("job.scares_found", n=len(scares), major=majors, minor=len(scares) - majors)
+    return plex, movie, video, scares
+
+
+def _detect(video: Path, scares, settings: dict, log) -> dict:
+    lang = settings.get("ui_language", "en")
+    log("off.start")
+    r = offset_mod.detect(video, scares)
+    log("off.result", offset=f"{r.offset:+.1f}", confidence=tr(lang, f"conf.{r.confidence}"),
+        matched=r.matched, total=r.total)
+    return {"offset": r.offset, "confidence": r.confidence, "matched": r.matched, "total": r.total}
+
+
+def _fail(job: dict, e: Exception, lang: str, log) -> None:
+    job["error"] = error_text(e, lang)
+    job["status"] = "error"
+    log("job.error", error=job["error"])
+    if not isinstance(e, AppError):
+        traceback.print_exc()
+
+
+def _run_detect(job: dict, tmdb_override: int | None) -> None:
+    settings = config.load()
+    lang = settings.get("ui_language", "en")
+    log = _logger(job, lang)
     try:
-        settings = config.load()
-        plex = Plex(settings["plex_url"], settings["plex_token"])
-        log("Lade Film aus Plex …")
-        movie = plex.movie(job["rating_key"])
-        if not movie["files"]:
-            raise RuntimeError("Plex kennt keine Datei zu diesem Film.")
-        video = Path(config.map_path(movie["files"][0], settings))
-        if not is_writable_dir(video.parent):
-            raise RuntimeError(
-                f"Ordner {video.parent} ist im Container nicht erreichbar oder nicht beschreibbar. "
-                "Prüfe das Volume und die Pfad-Zuordnung in den Einstellungen.")
+        _, _, video, scares = _prepare(job, settings, tmdb_override, log, need_write=False)
+        job["result"] = _detect(video, scares, settings, log)
+        job["status"] = "done"
+    except Exception as e:  # noqa: BLE001
+        _fail(job, e, lang, log)
 
-        tmdb_id = tmdb_override or movie["tmdb_id"]
-        if not tmdb_id:
-            raise RuntimeError("Plex liefert keine TMDB-ID für diesen Film. Trage sie manuell ein.")
-        log("Lade Jumpscare-Zeiten von whenjumpscare.com …")
-        data = whenjumpscare.fetch_movie(int(tmdb_id))
-        scares = whenjumpscare.to_jumpscares(data)
-        if not scares:
-            raise RuntimeError("whenjumpscare.com hat für diesen Film keine Jumpscares mit Zeitstempel.")
-        majors = sum(1 for s in scares if s.severity == "major")
-        log(f"{len(scares)} Jumpscares gefunden ({majors} heftige, {len(scares) - majors} leichte)")
+
+def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: bool, auto_offset: bool) -> None:
+    settings = config.load()
+    lang = settings.get("ui_language", "en")
+    log = _logger(job, lang)
+    try:
+        plex, movie, video, scares = _prepare(job, settings, tmdb_override, log)
+
+        detected = None
+        if auto_offset:
+            try:
+                detected = _detect(video, scares, settings, log)
+                if detected["confidence"] in ("high", "medium"):
+                    offset = detected["offset"]
+                    log("off.used", offset=f"{offset:+.1f}")
+                else:
+                    log("off.unsure", offset=f"{offset:+.1f}")
+            except Exception as e:  # noqa: BLE001
+                log("off.failed", error=str(e))
 
         out = output_path(video, settings)
         state = load_state()
@@ -115,22 +178,20 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
             backup = out.with_name(out.name + ".orig")
             if not backup.exists():
                 out.rename(backup)
-                log(f"Vorhandene Datei gesichert als {backup.name}")
+                log("job.backup", name=backup.name)
 
         dialogue_cues = []
-        source = "keine (nur Warnungen)"
+        source = tr(lang, "src.warnings_only")
         if not warnings_only:
             found = get_dialogue(video, movie, settings, exclude={str(out)}, log=log)
             if not found:
-                raise RuntimeError(
-                    "Keine passenden Untertitel gefunden. Du kannst die Datei auch nur mit den "
-                    "Jumpscare-Warnungen erstellen.")
+                raise AppError("job.no_subs")
             text, source = found
             dialogue_cues = parse_srt(text)
-            log(f"Untertitel: {source} ({len(dialogue_cues)} Zeilen)")
+            log("job.subs", source=source, n=len(dialogue_cues))
 
         style = style_from(settings, offset)
-        log("Füge Untertitel und Countdown-Warnungen zusammen …")
+        log("job.warnings" if warnings_only else "job.merge")
         if settings.get("output_format") == "ass":
             content = merge_ass(dialogue_cues, scares, style)
         else:
@@ -138,13 +199,14 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
         tmp = out.with_name(out.name + ".part")
         tmp.write_text(content, encoding="utf-8")
         tmp.replace(out)
-        log(f"Gespeichert: {out}")
+        log("job.saved", path=str(out))
 
         with _state_lock:
             state = load_state()
             state[str(job["rating_key"])] = {
                 "path": str(out), "sha": _sha(out), "created": time.time(),
                 "jumpscares": len(scares), "source": source, "offset": offset,
+                "warnings_only": warnings_only,
                 "backup": str(backup) if backup else None, "title": movie["title"],
             }
             _save_state(state)
@@ -152,16 +214,14 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
         if settings.get("refresh_plex", True):
             try:
                 plex.refresh(job["rating_key"])
-                log("Plex aktualisiert den Film, die Untertitel erscheinen gleich in Plex")
+                log("job.refresh")
             except Exception as e:  # noqa: BLE001
-                log(f"Plex-Aktualisierung fehlgeschlagen: {e}")
-        job["result"] = {"path": str(out), "source": source, "jumpscares": len(scares)}
+                log("job.refresh_failed", error=str(e))
+        job["result"] = {"path": str(out), "source": source, "jumpscares": len(scares),
+                         "offset": offset, "detected": detected, "warnings_only": warnings_only}
         job["status"] = "done"
     except Exception as e:  # noqa: BLE001
-        job["error"] = str(e)
-        job["status"] = "error"
-        log(f"Fehler: {e}")
-        traceback.print_exc()
+        _fail(job, e, lang, log)
 
 
 def _cleanup_previous(entry: dict | None, new_out: Path, log) -> None:
@@ -172,11 +232,11 @@ def _cleanup_previous(entry: dict | None, new_out: Path, log) -> None:
     old = Path(entry["path"])
     if old.exists() and _sha(old) == entry.get("sha"):
         old.unlink()
-        log(f"Alte Datei entfernt: {old.name}")
+        log("job.old_removed", name=old.name)
     b = entry.get("backup")
     if b and Path(b).exists() and not old.exists():
         Path(b).rename(old)
-        log(f"Ursprüngliche Datei wiederhergestellt: {old.name}")
+        log("job.restored", name=old.name)
 
 
 def remove(rating_key: str) -> dict:

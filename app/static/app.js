@@ -3,6 +3,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -24,8 +25,9 @@ function snack(msg) {
   snackTimer = setTimeout(() => el.classList.remove("show"), 4000);
 }
 
-const state = { libraries: [], library: null, movies: [], filterAvail: false, filterTodo: false, query: "", settings: null };
+const state = { libraries: [], library: null, movies: [], filterAvail: false, filterTodo: false, query: "", settings: null, detail: null };
 const thumbUrl = (p, w = 300, h = 450) => p ? `/api/thumb?w=${w}&h=${h}&path=${encodeURIComponent(p)}` : "";
+const fmtOffset = (v) => `${v > 0 ? "+" : ""}${Number(v).toFixed(1)}`;
 
 /* ---------------------------------------------------------------- navigation */
 function showView(name) {
@@ -43,13 +45,13 @@ async function loadLibraries() {
     state.libraries = await api("/api/libraries");
   } catch (e) {
     st.hidden = false;
-    st.innerHTML = `<span class="ms">link_off</span><p class="title-medium">Keine Verbindung zu Plex</p><p class="body-medium">${esc(e.message)}</p>
-      <button class="btn tonal" onclick="showView('settings')"><span class="ms">settings</span>Einstellungen öffnen</button>`;
+    st.innerHTML = `<span class="ms">link_off</span><p class="title-medium">${esc(t("lib.no_plex"))}</p><p class="body-medium">${esc(e.message)}</p>
+      <button class="btn tonal" onclick="showView('settings')"><span class="ms">settings</span>${esc(t("lib.open_settings"))}</button>`;
     return;
   }
   if (!state.libraries.length) {
     st.hidden = false;
-    st.innerHTML = `<span class="ms">video_library</span><p class="title-medium">Keine Film-Bibliothek gefunden</p>`;
+    st.innerHTML = `<span class="ms">video_library</span><p class="title-medium">${esc(t("lib.no_library"))}</p>`;
     return;
   }
   const chips = $("#library-chips");
@@ -82,15 +84,15 @@ function renderGrid() {
     .filter((m) => !q || (m.title || "").toLowerCase().includes(q) || String(m.year || "").includes(q))
     .filter((m) => !state.filterAvail || m.has_jumpscares)
     .filter((m) => !state.filterTodo || !m.generated)
-    .sort((a, b) => (b.has_jumpscares === true) - (a.has_jumpscares === true) || (a.title || "").localeCompare(b.title || "", "de"));
-  $("#movie-count").textContent = `${list.length} ${list.length === 1 ? "Film" : "Filme"}`;
+    .sort((a, b) => (b.has_jumpscares === true) - (a.has_jumpscares === true) || (a.title || "").localeCompare(b.title || "", LANG));
+  $("#movie-count").textContent = t(list.length === 1 ? "lib.count_one" : "lib.count", { n: list.length });
   const st = $("#library-state");
   st.hidden = list.length > 0;
-  if (!list.length) st.innerHTML = `<span class="ms">search_off</span><p class="title-medium">Keine Filme gefunden</p>`;
+  if (!list.length && state.movies.length) st.innerHTML = `<span class="ms">search_off</span><p class="title-medium">${esc(t("lib.none"))}</p>`;
   $("#grid").innerHTML = list.map((m) => {
     let flag = "";
-    if (m.generated) flag = `<span class="flag done" title="Warnungs-Untertitel erstellt"><span class="ms">task_alt</span></span>`;
-    else if (m.has_jumpscares) flag = `<span class="flag ok" title="Jumpscare-Daten verfügbar"><span class="ms">bolt</span></span>`;
+    if (m.generated) flag = `<span class="flag done" title="${esc(t("flag.done"))}"><span class="ms">task_alt</span></span>`;
+    else if (m.has_jumpscares) flag = `<span class="flag ok" title="${esc(t("flag.ok"))}"><span class="ms">bolt</span></span>`;
     return `<button class="movie ${m.has_jumpscares === false ? "unavailable" : ""}" data-key="${esc(m.rating_key)}">
       <img class="poster" loading="lazy" src="${thumbUrl(m.thumb)}" alt="">
       ${flag}
@@ -117,9 +119,9 @@ dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
 function fmtDuration(ms) {
   if (!ms) return "";
   const m = Math.round(ms / 60000);
-  return `${Math.floor(m / 60)} Std. ${m % 60} Min.`;
+  return t("dur", { h: Math.floor(m / 60), m: m % 60 });
 }
-const tcToSec = (t) => t.split(":").reduce((a, v) => a * 60 + Number(v), 0);
+const tcToSec = (tc) => tc.split(":").reduce((a, v) => a * 60 + Number(v), 0);
 
 async function openDetail(key, tmdbOverride) {
   const base = state.movies.find((m) => String(m.rating_key) === String(key)) || {};
@@ -128,7 +130,7 @@ async function openDetail(key, tmdbOverride) {
   $("#detail-poster").src = thumbUrl(base.thumb, 240, 360);
   $("#detail-art").style.backgroundImage = base.art ? `url("${thumbUrl(base.art, 1280, 720)}")` : "none";
   $("#detail-badges").innerHTML = "";
-  $("#detail-body").innerHTML = `<div class="progress"><div class="linear"></div><p class="body-medium muted">Lade Jumpscare-Daten …</p></div>`;
+  $("#detail-body").innerHTML = `<div class="progress"><div class="linear"></div><p class="body-medium muted">${esc(t("det.loading"))}</p></div>`;
   if (!dlg.open) dlg.showModal();
   let m;
   try {
@@ -137,6 +139,7 @@ async function openDetail(key, tmdbOverride) {
     $("#detail-body").innerHTML = `<div class="result err"><span class="ms">error</span><div>${esc(e.message)}</div></div>`;
     return;
   }
+  state.detail = m;
   renderDetail(m, tmdbOverride);
 }
 
@@ -147,43 +150,49 @@ function renderDetail(m, tmdbOverride) {
   const majors = scares.filter((s) => s.severity === "major").length;
   const badges = [];
   if (data) {
-    badges.push(`<span class="badge major"><span class="ms">bolt</span>${majors} heftig</span>`);
-    badges.push(`<span class="badge"><span class="ms">notifications</span>${scares.length - majors} leicht</span>`);
+    badges.push(`<span class="badge major"><span class="ms">bolt</span>${esc(t("det.major", { n: majors }))}</span>`);
+    badges.push(`<span class="badge"><span class="ms">notifications</span>${esc(t("det.minor", { n: scares.length - majors }))}</span>`);
   }
-  if (m.generated) badges.push(`<span class="badge"><span class="ms">task_alt</span>Erstellt</span>`);
+  if (m.generated) badges.push(`<span class="badge"><span class="ms">task_alt</span>${esc(t("det.created"))}</span>`);
   $("#detail-badges").innerHTML = badges.join("");
 
   let html = "";
   if (!data) {
-    html += `<div class="result err"><span class="ms">help</span><div>${esc(m.jumpscare_error || "Keine Jumpscare-Daten.")}<br>
-      Falls Plex den falschen Film erkannt hat, kannst du die TMDB-ID von whenjumpscare.com selbst eintragen.</div></div>`;
+    html += `<div class="result err"><span class="ms">help</span><div>${esc(m.jumpscare_error || "")}<br>${esc(t("det.no_data"))}</div></div>`;
   } else {
     const total = Math.max((m.duration || 0) / 1000, ...scares.map((s) => tcToSec(s.t) + 60));
-    html += `<div class="section"><p class="section-title">Wann es knallt</p>
-      <div class="timeline">${scares.map((s) => `<i class="${s.severity === "major" ? "major" : ""}" style="left:${(tcToSec(s.t) / total) * 100}%" title="${esc(s.t)} ${esc(s.desc)}"></i>`).join("")}</div>
+    html += `<div class="section"><p class="section-title">${esc(t("det.when"))}</p>
+      <div class="timeline">${scares.map((s) => `<i class="${s.severity === "major" ? "major" : ""}" style="left:${(tcToSec(s.t) / total) * 100}%"></i>`).join("")}</div>
       <div class="timeline-legend"><span>0:00</span><a href="${esc(data.url)}" target="_blank" rel="noopener" class="btn text" style="height:auto">whenjumpscare.com <span class="ms" style="font-size:16px;margin:0">open_in_new</span></a><span>${fmtDuration(total * 1000)}</span></div>
-      <details><summary>Alle Zeitpunkte anzeigen (Spoiler!)<span class="ms">expand_more</span></summary>
-        <ul class="list-scares">${scares.map((s) => `<li><span class="tc">${esc(s.t)}</span><span class="sev ${s.severity}">${s.severity === "major" ? "HEFTIG" : "leicht"}</span><span>${esc(s.desc)}</span></li>`).join("")}</ul>
+      <details><summary>${esc(t("det.show_all"))}<span class="ms">expand_more</span></summary>
+        <ul class="list-scares">${scares.map((s) => `<li><span class="tc">${esc(s.t)}</span><span class="sev ${s.severity}">${esc(t(s.severity === "major" ? "det.sev_major" : "det.sev_minor"))}</span><span>${esc(s.desc)}</span></li>`).join("")}</ul>
       </details></div>`;
   }
 
+  const autoDefault = state.settings ? state.settings.auto_offset !== false : true;
   html += `<div class="section inline-fields">
-      <div class="field"><input id="opt-offset" type="number" step="0.5" value="${m.generated?.offset || 0}" placeholder=" "><label>Zeitversatz (Sekunden)</label>
-        <p class="supporting">Positiv, wenn deine Fassung später dran ist.</p></div>
-      <div class="field"><input id="opt-tmdb" type="number" value="${esc(tmdbOverride || m.tmdb_id || "")}" placeholder=" "><label>TMDB-ID</label>
-        <p class="supporting">Nur ändern, wenn Plex den Film falsch zugeordnet hat.</p></div>
-    </div>`;
+      <div class="field with-action"><input id="opt-offset" type="number" step="0.1" value="${m.generated?.offset || 0}" placeholder=" "><label>${esc(t("det.offset"))}</label>
+        <button class="btn text" id="detect" type="button" ${data && m.local_path ? "" : "disabled"}><span class="ms">graphic_eq</span><span>${esc(t("det.detect"))}</span></button>
+        <p class="supporting">${esc(t("det.offset_help"))}</p></div>
+      <div class="field"><input id="opt-tmdb" type="number" value="${esc(tmdbOverride || m.tmdb_id || "")}" placeholder=" "><label>${esc(t("det.tmdb"))}</label>
+        <p class="supporting">${esc(t("det.tmdb_help"))}</p></div>
+    </div>
+    <div id="detect-out"></div>
+    <label class="switch-row compact"><span>${esc(t("det.auto"))}</span><input type="checkbox" id="opt-auto" class="switch" ${autoDefault ? "checked" : ""}></label>`;
 
   if (!m.folder_ok) {
-    html += `<div class="result err"><span class="ms">folder_off</span><div>Der Film-Ordner ist im Container nicht beschreibbar:<br><code>${esc(m.local_path || "keine Datei")}</code><br>Prüfe Volume und Pfad-Zuordnung in den Einstellungen.</div></div>`;
+    html += `<div class="result err"><span class="ms">folder_off</span><div>${esc(t("det.folder"))}<br><code>${esc(m.local_path || t("det.no_file"))}</code><br>${esc(t("det.folder_help"))}</div></div>`;
   } else {
-    html += `<p class="supporting" style="margin:12px 0 0">Wird gespeichert als <code>${esc(m.output_path)}</code></p>`;
+    html += `<p class="supporting" style="margin:12px 0 0">${esc(t("det.saved_as"))} <code>${esc(m.output_path)}</code></p>`;
   }
 
+  const can = data && m.folder_ok ? "" : "disabled";
   html += `<div class="cta">
-      <button class="btn filled large" id="go" ${data && m.folder_ok ? "" : "disabled"}><span class="ms">bolt</span>Jumpscare-Untertitel erstellen</button>
-      ${m.generated ? `<button class="btn outlined" id="remove"><span class="ms">delete</span>Entfernen</button>` : ""}
+      <button class="btn tonal large" id="go-warnings" ${can} title="${esc(t("det.btn_warnings_help"))}"><span class="ms">warning</span>${esc(t("det.btn_warnings"))}</button>
+      <button class="btn filled large" id="go-both" ${can} title="${esc(t("det.btn_both_help"))}"><span class="ms">subtitles</span>${esc(t("det.btn_both"))}</button>
+      ${m.generated ? `<button class="btn outlined" id="remove"><span class="ms">delete</span>${esc(t("det.remove"))}</button>` : ""}
     </div>
+    <p class="supporting cta-help">${esc(t("det.btn_warnings"))}: ${esc(t("det.btn_warnings_help"))} ${esc(t("det.btn_both"))}: ${esc(t("det.btn_both_help"))}</p>
     <div id="job"></div>`;
   $("#detail-body").innerHTML = html;
 
@@ -191,11 +200,13 @@ function renderDetail(m, tmdbOverride) {
     const v = parseInt(e.target.value, 10);
     if (v && v !== m.tmdb_id) openDetail(m.rating_key, v);
   });
-  $("#go")?.addEventListener("click", () => runJob(m, false));
+  $("#go-warnings")?.addEventListener("click", () => runJob(m, true));
+  $("#go-both")?.addEventListener("click", () => runJob(m, false));
+  $("#detect")?.addEventListener("click", () => detectOffset(m));
   $("#remove")?.addEventListener("click", async () => {
     try {
       const r = await api(`/api/movies/${encodeURIComponent(m.rating_key)}/subtitle`, { method: "DELETE" });
-      snack(r.restored ? "Entfernt, ursprüngliche Untertitel wiederhergestellt" : "Warnungs-Untertitel entfernt");
+      snack(t(r.restored ? "det.removed_restored" : "det.removed"));
       const mm = state.movies.find((x) => String(x.rating_key) === String(m.rating_key));
       if (mm) mm.generated = false;
       renderGrid();
@@ -204,9 +215,44 @@ function renderDetail(m, tmdbOverride) {
   });
 }
 
+async function pollJob(job, onLog) {
+  while (job.status === "running") {
+    await sleep(700);
+    try { job = await api(`/api/jobs/${job.id}`); } catch { continue; }
+    onLog?.(job);
+  }
+  return job;
+}
+
+function detectedText(d) {
+  let s = t("det.detected", { offset: fmtOffset(d.offset), confidence: t(`conf.${d.confidence}`), matched: d.matched, total: d.total });
+  if (d.confidence === "low") s += " " + t("det.detect_unsure");
+  return s;
+}
+
+async function detectOffset(m) {
+  const btn = $("#detect");
+  btn.disabled = true;
+  btn.querySelector("span:last-child").textContent = t("det.detecting");
+  const out = $("#detect-out");
+  out.innerHTML = `<div class="progress slim"><div class="linear"></div><p class="body-medium muted"></p></div>`;
+  try {
+    let job = await api("/api/detect-offset", { method: "POST", body: JSON.stringify({ rating_key: String(m.rating_key), tmdb_id: parseInt($("#opt-tmdb").value, 10) || null }) });
+    job = await pollJob(job, (j) => { const p = out.querySelector("p"); if (p && j.log.length) p.textContent = j.log.at(-1).msg; });
+    if (job.status !== "done") throw new Error(job.error);
+    const d = job.result;
+    if (d.confidence !== "low") $("#opt-offset").value = d.offset;
+    out.innerHTML = `<div class="result ${d.confidence === "low" ? "err" : "ok"}"><span class="ms">graphic_eq</span><div>${esc(detectedText(d))}</div></div>`;
+  } catch (e) {
+    out.innerHTML = `<div class="result err"><span class="ms">error</span><div>${esc(e.message)}</div></div>`;
+  }
+  btn.disabled = false;
+  btn.querySelector("span:last-child").textContent = t("det.detect");
+}
+
 async function runJob(m, warningsOnly) {
-  const go = $("#go");
-  go.disabled = true;
+  const buttons = ["#go-warnings", "#go-both"].map((s) => $(s));
+  buttons.forEach((b) => (b.disabled = true));
   const box = $("#job");
   box.innerHTML = `<div class="progress"><div class="linear"></div><ul class="log"></ul><div class="out"></div></div>`;
   const body = {
@@ -214,37 +260,37 @@ async function runJob(m, warningsOnly) {
     offset_seconds: parseFloat($("#opt-offset").value) || 0,
     tmdb_id: parseInt($("#opt-tmdb").value, 10) || null,
     warnings_only: warningsOnly,
+    auto_offset: $("#opt-auto").checked,
   };
   let job;
   try {
     job = await api("/api/jobs", { method: "POST", body: JSON.stringify(body) });
   } catch (e) {
     box.querySelector(".out").innerHTML = `<div class="result err"><span class="ms">error</span><div>${esc(e.message)}</div></div>`;
-    go.disabled = false;
+    buttons.forEach((b) => (b.disabled = false));
     return;
   }
-  while (job.status === "running") {
-    await new Promise((r) => setTimeout(r, 700));
-    try { job = await api(`/api/jobs/${job.id}`); } catch { continue; }
-    box.querySelector(".log").innerHTML = job.log.map((l) => `<li><span class="ms">chevron_right</span>${esc(l.msg)}</li>`).join("");
-  }
+  job = await pollJob(job, (j) => {
+    box.querySelector(".log").innerHTML = j.log.map((l) => `<li><span class="ms">chevron_right</span>${esc(l.msg)}</li>`).join("");
+  });
   const bar = box.querySelector(".linear");
   setTimeout(() => box.querySelector(".out").scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
   if (job.status === "done") {
     bar.classList.add("done");
-    box.querySelector(".out").innerHTML = `<div class="result ok"><span class="ms">task_alt</span><div><strong>Fertig!</strong> ${job.result.jumpscares} Warnungen eingebaut.<br><code>${esc(job.result.path)}</code></div></div>`;
-    snack(`„${m.title}“: Jumpscare-Untertitel gespeichert`);
+    const r = job.result;
+    if (r.detected && r.detected.confidence !== "low") $("#opt-offset").value = r.offset;
+    box.querySelector(".out").innerHTML = `<div class="result ok"><span class="ms">task_alt</span><div><strong>${esc(t("det.done"))}</strong> ${esc(t("det.done_text", { n: r.jumpscares }))}
+      ${r.offset ? esc(t("det.done_offset", { offset: fmtOffset(r.offset) })) : ""}<br><code>${esc(r.path)}</code></div></div>`;
+    snack(t("det.snack_done", { title: m.title }));
     const mm = state.movies.find((x) => String(x.rating_key) === String(m.rating_key));
     if (mm) { mm.generated = true; renderGrid(); }
-    go.disabled = false;
   } else {
     bar.classList.add("error");
-    const noSubs = (job.error || "").includes("nur mit den");
     box.querySelector(".out").innerHTML = `<div class="result err"><span class="ms">error</span><div>${esc(job.error)}
-      ${noSubs ? `<div class="cta" style="margin-top:8px"><button class="btn tonal" id="warn-only"><span class="ms">warning</span>Nur Warnungen erstellen</button></div>` : ""}</div></div>`;
+      ${!warningsOnly ? `<div class="cta" style="margin-top:8px"><button class="btn tonal" id="warn-only"><span class="ms">warning</span>${esc(t("det.only_warnings"))}</button></div>` : ""}</div></div>`;
     $("#warn-only")?.addEventListener("click", () => runJob(m, true));
-    go.disabled = false;
   }
+  buttons.forEach((b) => (b.disabled = false));
 }
 
 /* ---------------------------------------------------------------- settings */
@@ -254,6 +300,7 @@ async function loadSettings() {
   try {
     state.settings = await api("/api/settings");
   } catch (e) { snack(e.message); return; }
+  if (state.settings.ui_language && state.settings.ui_language !== LANG) setLang(state.settings.ui_language);
   for (const [k, v] of Object.entries(state.settings)) {
     const el = form.elements[k];
     if (!el) continue;
@@ -293,10 +340,11 @@ function updatePreview() {
   $("#style-preview").classList.toggle("top", !!d.position_top);
   $("#colors-gradient").hidden = !d.gradient;
   $("#colors-fixed").hidden = !!d.gradient;
-  const ext = d.output_format === "ass" ? ".ass" : ".srt";
-  let suf = d.filename_suffix || "";
-  if (suf && !suf.startsWith(".")) suf = "." + suf;
-  $("#filename-example").textContent = `Der Film (2020)${suf}${ext}`;
+  const ext = d.output_format === "srt" ? ".srt" : ".ass";
+  const lang = (d.language || "en").trim().toLowerCase();
+  const flag = d.subtitle_flag ? `.${d.subtitle_flag}` : "";
+  const ex = $("#filename-example");
+  if (ex) ex.textContent = `${LANG === "de" ? "Der Film" : "The Movie"} (2020).${lang}${flag}${ext}`;
 }
 setInterval(() => {
   if ($("#view-settings").hidden || !state.settings) return;
@@ -305,14 +353,14 @@ setInterval(() => {
   updatePreview();
 }, 1000);
 form.addEventListener("input", updatePreview);
+form.elements.ui_language.addEventListener("change", (e) => { setLang(e.target.value); updatePreview(); renderGrid(); });
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(formData()) });
-    snack("Einstellungen gespeichert");
+    snack(t("set.saved"));
     loadLibraries();
-api("/healthz").then((h) => { $("#app-version").textContent = `Plex Scares ${h.version}`; }).catch(() => {});
   } catch (err) { snack(err.message); }
 });
 
@@ -322,15 +370,20 @@ $("#test-btn").addEventListener("click", async () => {
   try {
     await api("/api/settings", { method: "PUT", body: JSON.stringify(formData()) });
     const r = await api("/api/settings/test", { method: "POST" });
-    const names = { plex: "Plex", whenjumpscare: "whenjumpscare.com", opensubtitles: "OpenSubtitles" };
+    const names = { plex: t("test.plex"), whenjumpscare: t("test.wjs"), opensubtitles: t("test.os") };
     out.innerHTML = Object.entries(r).map(([k, v]) =>
-      `<div class="result ${v.ok ? "ok" : "err"}"><span class="ms">${v.ok ? "check_circle" : "error"}</span><div><strong>${names[k]}:</strong> ${esc(v.msg)}</div></div>`).join("");
+      `<div class="result ${v.ok ? "ok" : "err"}"><span class="ms">${v.ok ? "check_circle" : "error"}</span><div><strong>${esc(names[k])}:</strong> ${esc(v.msg)}</div></div>`).join("");
   } catch (e) {
     out.innerHTML = `<div class="result err"><span class="ms">error</span><div>${esc(e.message)}</div></div>`;
   }
 });
 
 /* ---------------------------------------------------------------- start */
+applyI18n();
+api("/api/settings").then((s) => {
+  state.settings = s;
+  if (s.ui_language && s.ui_language !== LANG) { setLang(s.ui_language); renderGrid(); }
+}).catch(() => {});
 showView(location.hash === "#settings" ? "settings" : "library");
 window.addEventListener("hashchange", () => showView(location.hash === "#settings" ? "settings" : "library"));
 loadLibraries();

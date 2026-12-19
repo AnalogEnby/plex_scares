@@ -1,6 +1,6 @@
 #!/bin/sh
-# Startet als root, gibt /config an PUID:PGID und läuft dann mit diesen Rechten,
-# damit die Untertitel-Dateien in den Film-Ordnern dem richtigen Benutzer gehören.
+# Starts as root, hands /config to PUID:PGID and then drops to that user, so the
+# subtitle files written next to your movies belong to the right user.
 set -e
 PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"

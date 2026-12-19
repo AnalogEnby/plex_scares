@@ -99,3 +99,19 @@ def test_top_position_keeps_warning_separate_from_dialogue():
 def test_ass_tints_dialogue():
     out = merge_ass(parse_srt(DIALOGUE), [Jumpscare(10000)], WarningStyle())
     assert "Default,,0,0,0,,{\\c&H2E10C8&}Did you hear that?{\\c}" in out
+
+
+def test_offset_estimation_on_synthetic_onsets():
+    import numpy as np
+
+    from app.offset import HOP, estimate_offset
+    n = int(900 / HOP)
+    rng = np.random.default_rng(0)
+    onset = rng.uniform(0, 2, n)
+    times = [60, 130, 200, 300, 420, 500, 610, 700, 820]
+    for t in times:
+        onset[int((t + 23) / HOP)] = 20
+    for t in rng.uniform(0, 890, 10):
+        onset[int(t / HOP)] = 15
+    r = estimate_offset(onset, [Jumpscare(t * 1000, "major") for t in times])
+    assert abs(r.offset - 23) <= 0.2 and r.confidence == "high"

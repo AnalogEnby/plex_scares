@@ -1,135 +1,156 @@
-# Plex Scares
+<p align="center"><img src="app/static/icon.svg" width="96" alt=""></p>
 
-Eine kleine Web-App im Docker-Container, die für Filme aus deiner Plex-Bibliothek
-**englische Untertitel mit eingebauten Jumpscare-Warnungen** erstellt.
+<h1 align="center">Plex Scares</h1>
 
-* Film in der Web-UI auswählen, einen Knopf drücken, fertig.
-* Die Jumpscare-Zeiten kommen von [whenjumpscare.com](https://www.whenjumpscare.com).
-* Die normalen Untertitel kommen (in dieser Reihenfolge, einstellbar)
-  1. aus einer vorhandenen Datei neben dem Film (`Film.en.srt`),
-  2. aus einer eingebetteten Text-Untertitelspur im Film,
-  3. von [OpenSubtitles.com](https://www.opensubtitles.com) (kostenloser API-Key nötig).
-* Statt eines einzelnen Hinweises gibt es einen **Countdown**: 5 Sekunden vorher
-  steht im Bild `MAJOR JUMPSCARE IN 5`, dann `4`, `3`, `2`, `1`, **in Rot**, während die
-  normalen Untertitel weiß bleiben.
-* Die fertige Datei landet neben dem Film als `Filmname.en.srt`, damit Plex sie
-  automatisch zuordnet. Danach stößt die App in Plex eine Aktualisierung des Films an.
+<p align="center"><b>Jumpscare countdown subtitles for Plex.</b><br>
+Know a scare is coming without spoiling the movie.</p>
 
-## Installation
+---
 
-Fertige Images liegen in der GitHub Container Registry:
-`ghcr.io/analogenby/plex_scares` (für amd64 und arm64).
+Plex Scares is a small self-hosted web app. Pick a movie from your Plex library,
+press a button, and it writes a subtitle file next to the movie that counts down
+to every jumpscare:
 
-| Tag | Inhalt |
+> **MAJOR JUMPSCARE IN 5** … 4 … 3 … 2 … **1**
+> (orange at 5, blood red at 1)
+
+Plex picks the file up automatically, so the warnings work in every Plex app:
+TV, phone, web.
+
+## Features
+
+- **One click per movie** in a Material 3 web UI (light and dark, English and German).
+- **Jumpscare times from [whenjumpscare.com](https://www.whenjumpscare.com)**, the community
+  database of jumpscare timestamps. Movies are matched through the TMDB ID that Plex already knows,
+  and the library view shows which of your movies have data.
+- **A real countdown** instead of a single notice, with a colour gradient from orange to blood red.
+  Optionally the regular subtitles turn red for the last two seconds and go back to white after the scare.
+- **Two modes**
+  - *Jumpscare warnings*: only the countdown, as its own subtitle track.
+  - *Warnings + subtitles*: the countdown merged with regular subtitles, so you only need one track.
+    Regular subtitles come from a file next to the movie, a text track inside the movie,
+    or [OpenSubtitles.com](https://www.opensubtitles.com).
+- **Automatic offset detection.** Digital releases often run a few seconds off. Plex Scares listens
+  to the movie's audio track for sudden loudness jumps and lines them up with the known jumpscare
+  times, so you don't have to get scared once to find the right offset.
+- **Plex-friendly files.** ASS (exact colours, warnings at the top, dialogue at the bottom) or SRT.
+  Saved as `Movie.en.forced.ass` by default, so Plex labels it *English (Forced)* and turns it on
+  automatically. An existing subtitle file with the same name is backed up and restored when you remove
+  the warnings.
+
+## Quick start
+
+Images for `linux/amd64` and `linux/arm64` are published to the GitHub Container Registry:
+
+| Tag | What it is |
 | --- | --- |
-| `latest` | neuestes Release |
-| `1.2.3`, `1.2`, `1` | bestimmte Version |
-| `edge` | aktueller Stand von `main` |
+| `latest` | latest release |
+| `1.2.3`, `1.2`, `1` | a specific version |
+| `edge` | current state of `main` |
 
-### Mit Arcane oder Docker Compose
+1. Take [`docker-compose.yml`](docker-compose.yml) and [`.env.example`](.env.example)
+   (rename it to `.env`), or paste both into Arcane, Portainer, Dockge or similar.
+2. Fill in at least `PLEX_TOKEN`, `MOVIES_PATH` and `PUID`/`PGID`.
+3. `docker compose up -d`, then open `http://<your-server>:8765`.
+4. Go to **Settings → Test connections**.
 
-Nimm die [`docker-compose.yml`](docker-compose.yml) aus diesem Repo als Projekt und
-trag die Werte aus [`.env.example`](.env.example) als Umgebungsvariablen ein
-(in Arcane im Projekt unter *Environment*, sonst als `.env` daneben). Wichtig sind
-`PLEX_URL`, `PLEX_TOKEN`, `MOVIES_PATH`, `PATH_MAPPINGS` und `PUID`/`PGID`.
+Everything can also be changed in the web UI later. Settings are stored in `/config/settings.json`.
 
-`PUID`/`PGID` sind die Benutzer- und Gruppen-ID, der deine Film-Ordner gehören
-(auf dem Host `id -u` und `id -g`). Der Container läuft mit diesen Rechten, damit er
-die Untertitel neben die Filme schreiben darf.
+### Movie folders and path mapping
 
-Dann im Browser `http://<server>:8765` öffnen. Alle Einstellungen lassen sich auch
-in der Web-UI unter **Einstellungen** ändern und mit **Verbindungen testen** prüfen.
+Plex Scares writes the subtitle file next to the movie, so it needs **write access** to your
+movie folders.
 
-Da das Repo privat ist, ist auch das Image privat. Arcane braucht dafür Zugriff auf
-deine GHCR-Registry (Benutzername + Personal Access Token mit `read:packages`).
+The easiest setup: mount your movie folders at the **same paths** your Plex container uses.
+If Plex has `- /mnt/media/movies:/movies`, give Plex Scares exactly the same line. Then no path
+mapping is needed, and any number of folders works.
 
-### Pfad-Zuordnung
+If the paths differ, add one line per folder under **Settings → Path mapping**
+(or `PATH_MAPPINGS`): `<path as Plex sees it>=<path in this container>`, for example
+`/data/movies=/movies`. Windows paths work too (`D:\Movies=/movies`).
 
-Plex und dieser Container sehen deine Filme oft unter verschiedenen Pfaden.
-Beispiel: Plex kennt `/data/movies/Alien (1979)/Alien (1979).mkv`, im Container ist
-der Ordner unter `/movies` eingebunden. Dann trägst du ein:
+`PUID`/`PGID` should be the user and group that own your movie folders (`id -u` and `id -g`
+on the host). The container drops to that user, so the new files belong to it.
 
-```
-/data/movies=/movies
-```
+### Plex URL and token
 
-Mehrere Ordner: eine Zeile pro Zuordnung. Auch Windows-Pfade gehen
-(`D:\Filme=/movies`). Der Container braucht **Schreibrechte** im Film-Ordner.
+- Plex on the same host (also with `network_mode: host`): `http://host.docker.internal:32400`
+  (the compose file already maps that name to the host).
+- Plex elsewhere: `http://<ip>:32400`.
+- Token: in Plex Web open any movie, **⋯ → Get Info → View XML**. The URL ends in
+  `X-Plex-Token=…`. See [Plex's guide](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/).
 
-### Plex-Token
+### OpenSubtitles (optional)
 
-So findest du ihn: in Plex Web bei einem Film auf **⋯ → Medieninfo → XML anzeigen**
-klicken. In der Adresszeile steht am Ende `X-Plex-Token=…`.
+Only needed for *Warnings + subtitles* when there are no English subtitles next to the movie
+or inside it. Create a free account on opensubtitles.com and an API key under
+**Profile → API consumers**. Without a login only a few downloads per day are allowed;
+add username and password for more.
 
-### OpenSubtitles
+## Configuration
 
-Nur nötig, wenn neben dem Film noch keine englischen Untertitel liegen und auch
-keine im Film eingebettet sind. Account auf opensubtitles.com anlegen, unter
-**Profil → API Consumers** einen API-Key erstellen. Ohne Login sind nur wenige
-Downloads pro Tag möglich, mit Nutzername und Passwort mehr.
+All settings can be changed in the web UI. Environment variables set the defaults.
 
-## Einstellungen
-
-| Variable | Standard | Bedeutung |
+| Variable | Default | Meaning |
 | --- | --- | --- |
-| `PLEX_URL` | `http://plex:32400` | Adresse deines Plex-Servers |
-| `PLEX_TOKEN` | | Plex-Token |
-| `PATH_MAPPINGS` | | `Plex-Pfad=Container-Pfad`, mehrere mit Zeilenumbruch oder `;` |
-| `OPENSUBTITLES_API_KEY` | | API-Key von opensubtitles.com |
-| `OPENSUBTITLES_USERNAME` / `_PASSWORD` | | optional, für mehr Downloads |
-| `SUBTITLE_SOURCES` | `local,embedded,opensubtitles` | Quellen und Reihenfolge |
-| `SUBTITLE_LANGUAGE` | `en` | Sprache der normalen Untertitel |
-| `LEAD_SECONDS` | `5` | Länge des Countdowns |
-| `WARNING_TEMPLATE` | `{SEVERITY} JUMPSCARE IN {n}` | Text; Platzhalter `{n}`, `{SEVERITY}`, `{Severity}`, `{severity}`, `{bar}` |
-| `GRADIENT` | `true` | Countdown-Farbe läuft von `COLOR_START` (bei 5) nach `COLOR_END` (bei 1) |
-| `COLOR_START` / `COLOR_END` | `#FFA03C` / `#C8102E` | Orange → Blutrot |
-| `COLOR_MAJOR` / `COLOR_MINOR` | `#FF2D2D` | feste Farben, wenn `GRADIENT=false` |
-| `DIALOG_ALERT_SECONDS` | `2` | so viele Sekunden vor dem Jumpscare werden auch die normalen Untertitel rot, danach wieder weiß (0 = aus) |
-| `MAJOR_ONLY` | `false` | nur vor heftigen Jumpscares warnen |
-| `POSITION_TOP` | `false` | Warnungen oben im Bild, normale Untertitel bleiben unten |
-| `OUTPUT_FORMAT` | `srt` | `srt` oder `ass` |
-| `FILENAME_SUFFIX` | `.en` | ergibt `Film.en.srt`; `.en.sdh` erscheint in Plex als „English SDH“ |
-| `MERGE_MODE` | `combined` | `combined` (keine Überlappungen) oder `separate` |
-| `REFRESH_PLEX` | `true` | Plex nach dem Speichern aktualisieren |
+| `PLEX_URL` | `http://plex:32400` | your Plex server |
+| `PLEX_TOKEN` | | Plex token |
+| `PATH_MAPPINGS` | | `plex-path=container-path`, several separated by newlines or `;` |
+| `UI_LANGUAGE` | `en` | `en` or `de` |
+| `OPENSUBTITLES_API_KEY` | | API key from opensubtitles.com |
+| `OPENSUBTITLES_USERNAME` / `_PASSWORD` | | optional, for more downloads |
+| `SUBTITLE_SOURCES` | `local,embedded,opensubtitles` | where regular subtitles come from, in order |
+| `SUBTITLE_LANGUAGE` | `en` | language of the regular subtitles and the file name |
+| `OUTPUT_FORMAT` | `ass` | `ass` or `srt` |
+| `SUBTITLE_FLAG` | `forced` | `forced`, `sdh` or empty; part of the file name and the track name in Plex |
+| `LEAD_SECONDS` | `5` | length of the countdown |
+| `WARNING_TEMPLATE` | `{SEVERITY} JUMPSCARE IN {n}` | text; placeholders `{n}`, `{SEVERITY}`, `{Severity}`, `{severity}`, `{bar}` |
+| `GRADIENT` | `true` | countdown colour goes from `COLOR_START` to `COLOR_END` |
+| `COLOR_START` / `COLOR_END` | `#FFA03C` / `#C8102E` | orange → blood red |
+| `COLOR_MAJOR` / `COLOR_MINOR` | `#FF2D2D` | fixed colours when `GRADIENT=false` |
+| `DIALOG_ALERT_SECONDS` | `2` | regular subtitles turn `COLOR_END` this many seconds before a scare (0 = off) |
+| `MAJOR_ONLY` | `false` | only warn before major jumpscares |
+| `POSITION_TOP` | `false` | warnings at the top, dialogue stays at the bottom |
+| `AUTO_OFFSET` | `true` | detect the offset from the audio when creating |
+| `MERGE_MODE` | `combined` | SRT only: `combined` (no overlapping cues) or `separate` |
+| `REFRESH_PLEX` | `true` | ask Plex to refresh the movie after saving |
+| `PUID` / `PGID` | `1000` | user/group the app runs as |
 
-### Gut zu wissen
+## Good to know
 
-* **Vorhandene Untertitel gehen nicht verloren.** Liegt schon eine `Film.en.srt` da,
-  wird sie als `Film.en.srt.orig` gesichert und als Quelle benutzt. Über
-  **Entfernen** in der Web-UI wird sie wiederhergestellt.
-* **Rote Schrift:** SRT-Dateien bekommen `<font color>`-Tags. Plex Web, die meisten
-  Smart-TV-Apps und Android zeigen die Farbe an. Falls ein Gerät die Farbe ignoriert,
-  stell auf `ASS` um; dann rendert Plex die Untertitel selbst, Farbe und Position
-  stimmen garantiert (dafür muss der Server dabei eventuell transkodieren).
-* **Warnungen oben:** In SRT nutzt die App dafür das Kennzeichen `{\an8}`. Plex Web und viele
-  Apps beachten es, einige Geräte (z. B. Roku, manche Android-TV-Apps) nicht. Dann hilft
-  das Format `ASS`.
-* **Spur-Name in Plex:** Einen freien Namen erlaubt Plex bei externen Untertiteln nicht.
-  Mit der Endung `.en.sdh` heißt die Spur „English SDH“ und ist so leicht zu erkennen.
-  Ändert sich Name oder Format, löscht die App beim nächsten Erstellen ihre alte Datei.
-* **Zeitversatz:** Die Zeiten auf whenjumpscare.com passen zu einer bestimmten
-  Fassung des Films. Kommen die Warnungen zu früh oder zu spät, trag im Film-Dialog
-  einen Versatz in Sekunden ein und erstell die Datei neu.
-* whenjumpscare.com hat keine offizielle API. Die App liest die öffentlichen
-  Filmseiten (wie es auch der Download-Knopf der Seite tut) und speichert sie
-  eine Stunde zwischen.
+- **ASS or SRT?** ASS gives exact colours and keeps warnings and dialogue apart. Most Plex apps
+  show it directly; where an app can't, the Plex server burns the subtitles into the picture,
+  which needs transcoding. SRT works everywhere, but some players ignore colours or the
+  top position.
+- **Track names:** Plex doesn't allow a custom name for external subtitles, only the language plus
+  *forced* or *SDH*. That's why the default is *forced*: easy to spot and switched on automatically.
+- **Offset detection** works best for movies whose scares come with a loud sting, which is most
+  of them. The result shows how sure it is. If it isn't sure, your manual offset is kept.
+- **whenjumpscare.com** has no official API. Plex Scares reads the public movie pages (the same data
+  the site's own "Download .SRT" button uses) and caches them. Please be kind to it, consider
+  [supporting the site](https://ko-fi.com/whenjumpscare), and add missing jumpscares there.
 
 ## Releases
 
-Ein neues Release mit Docker-Image entsteht auf einem von zwei Wegen:
+A release (Docker image + GitHub release) is built by the GitHub Action when a tag like `v1.2.0`
+is pushed, or by running *Actions → Test, Docker image & release → Run workflow* with a version.
+Every push to `main` updates the `edge` image.
 
-* **Tag pushen:** `git tag v1.2.0 && git push origin v1.2.0`
-* **Von Hand:** auf GitHub unter *Actions → Test, Docker-Image & Release → Run workflow*
-  die Version (z. B. `1.2.0`) eintragen.
-
-Die Action führt die Tests aus, baut das Image für amd64 und arm64, schiebt es als
-`1.2.0`, `1.2`, `1` und `latest` nach GHCR und legt ein GitHub-Release mit
-automatischen Release-Notes an. Jeder Push auf `main` aktualisiert außerdem `edge`.
-
-## Entwicklung
+## Development
 
 ```bash
 pip install -r requirements.txt pytest
 CONFIG_DIR=./config uvicorn app.main:app --reload --port 8765
 python -m pytest
 ```
+
+Needs `ffmpeg` on the PATH for embedded subtitles and offset detection.
+
+## Credits
+
+- Jumpscare data: [whenjumpscare.com](https://www.whenjumpscare.com) and its contributors.
+- Subtitles: [OpenSubtitles.com](https://www.opensubtitles.com).
+- Icons: [Material Symbols](https://fonts.google.com/icons) (Apache License 2.0).
+- Font: [Roboto Flex](https://github.com/googlefonts/roboto-flex) (SIL Open Font License 1.1, see `app/static/roboto-flex-LICENSE.txt`).
+
+Plex Scares is not affiliated with Plex, whenjumpscare.com or OpenSubtitles.

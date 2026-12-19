@@ -15,6 +15,7 @@ from typing import Callable
 
 import httpx
 
+from .i18n import AppError, tr
 from .subtitles import decode_bytes, parse_srt
 
 LANG3 = {"en": ["eng", "en", "english"], "de": ["ger", "deu", "de", "german", "deutsch"],
@@ -25,7 +26,7 @@ UA = "plex_scares v1.0"
 OS_API = "https://api.opensubtitles.com/api/v1"
 
 
-class SourceError(Exception):
+class SourceError(AppError):
     pass
 
 
@@ -136,10 +137,10 @@ def opensubtitles_hash(path: Path) -> str | None:
 
 def download_opensubtitles(video: Path | None, tmdb_id: int | None, imdb_id: str | None,
                            title: str, year: int | None, lang: str, settings: dict,
-                           log: Callable[[str], None]) -> str | None:
+                           log: Callable[..., None]) -> str | None:
     key = settings.get("opensubtitles_api_key")
     if not key:
-        raise SourceError("Kein OpenSubtitles-API-Key eingetragen (Einstellungen).")
+        raise SourceError("os.no_key")
     headers = {"Api-Key": key, "User-Agent": UA, "Accept": "application/json"}
     with httpx.Client(timeout=30, follow_redirects=True, headers=headers) as c:
         token = None
@@ -149,7 +150,7 @@ def download_opensubtitles(video: Path | None, tmdb_id: int | None, imdb_id: str
             if r.status_code == 200:
                 token = r.json().get("token")
             else:
-                log(f"OpenSubtitles-Login fehlgeschlagen ({r.status_code}), versuche anonym weiter")
+                log("os.login_failed", status=r.status_code)
 
         params: dict = {"languages": lang.lower(), "type": "movie", "order_by": "download_count"}
         if tmdb_id:
@@ -165,7 +166,7 @@ def download_opensubtitles(video: Path | None, tmdb_id: int | None, imdb_id: str
             params["moviehash"] = mh
         r = c.get(f"{OS_API}/subtitles", params=dict(sorted(params.items())))
         if r.status_code != 200:
-            raise SourceError(f"OpenSubtitles-Suche fehlgeschlagen: HTTP {r.status_code} {r.text[:200]}")
+            raise SourceError("os.search_failed", status=r.status_code, body=r.text[:200])
         data = r.json().get("data", [])
         if not data:
             return None
@@ -185,28 +186,29 @@ def download_opensubtitles(video: Path | None, tmdb_id: int | None, imdb_id: str
         files = best.get("files") or []
         if not files:
             return None
-        log(f"OpenSubtitles: „{best.get('release') or files[0].get('file_name')}“"
-            + (" (passt exakt zur Datei)" if best.get("moviehash_match") else ""))
+        log("os.picked_exact" if best.get("moviehash_match") else "os.picked",
+            name=best.get("release") or files[0].get("file_name"))
         dl_headers = {"Authorization": f"Bearer {token}"} if token else {}
         r = c.post(f"{OS_API}/download", json={"file_id": files[0]["file_id"], "sub_format": "srt"},
                    headers=dl_headers)
         if r.status_code != 200:
-            raise SourceError(f"OpenSubtitles-Download abgelehnt: HTTP {r.status_code} {r.text[:200]}")
+            raise SourceError("os.download_refused", status=r.status_code, body=r.text[:200])
         info = r.json()
         if info.get("remaining") is not None:
-            log(f"OpenSubtitles: noch {info['remaining']} Downloads heute übrig")
+            log("os.remaining", n=info["remaining"])
         link = info.get("link")
         if not link:
-            raise SourceError("OpenSubtitles hat keinen Download-Link geliefert")
+            raise SourceError("os.no_link")
         f = httpx.get(link, timeout=60, follow_redirects=True, headers={"User-Agent": UA})
         f.raise_for_status()
         return decode_bytes(f.content)
 
 
 def get_dialogue(video: Path, movie: dict, settings: dict, exclude: set[str],
-                 log: Callable[[str], None]) -> tuple[str, str] | None:
+                 log: Callable[..., None]) -> tuple[str, str] | None:
     """Returns (srt_text, source description) or None."""
     lang = settings.get("language", "en")
+    lang_ui = settings.get("ui_language", "en")
     order = [s.strip() for s in str(settings.get("subtitle_sources", "")).split(",") if s.strip()]
     errors = []
     for src in order:
@@ -216,28 +218,28 @@ def get_dialogue(video: Path, movie: dict, settings: dict, exclude: set[str],
                 if p:
                     text = decode_bytes(p.read_bytes())
                     if parse_srt(text):
-                        return text, f"Vorhandene Datei {p.name}"
-                log("Keine passende Untertiteldatei neben dem Film gefunden")
+                        return text, tr(lang_ui, "src.local", name=p.name)
+                log("src.local_none")
             elif src == "embedded":
-                log("Suche eingebettete Text-Untertitelspur im Film …")
+                log("src.embedded_search")
                 text = extract_embedded(video, lang)
                 if text and parse_srt(text):
-                    return text, "Eingebettete Untertitelspur"
-                log("Keine eingebettete Text-Untertitelspur gefunden")
+                    return text, tr(lang_ui, "src.embedded")
+                log("src.embedded_none")
             elif src == "opensubtitles":
-                log("Suche auf OpenSubtitles …")
+                log("src.os_search")
                 text = download_opensubtitles(
                     video if video.exists() else None, movie.get("tmdb_id"), movie.get("imdb_id"),
                     movie.get("title", ""), movie.get("year"), lang, settings, log)
                 if text and parse_srt(text):
                     return text, "OpenSubtitles.com"
-                log("Auf OpenSubtitles nichts gefunden")
+                log("src.os_none")
         except SourceError as e:
             errors.append(str(e))
-            log(str(e))
+            log(e.key, **e.kw)
         except (OSError, httpx.HTTPError) as e:
             errors.append(f"{src}: {e}")
-            log(f"{src}: {e}")
+            log("job.error", error=f"{src}: {e}")
     return None
 
 
