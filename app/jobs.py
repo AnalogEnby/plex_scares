@@ -50,6 +50,10 @@ def style_from(settings: dict, offset: float = 0.0) -> WarningStyle:
         offset_seconds=float(offset or 0),
         position_top=bool(settings.get("position_top")),
         merge_mode=settings.get("merge_mode", "combined"),
+        gradient=bool(settings.get("gradient", True)),
+        color_start=settings.get("color_start", "#FFA03C"),
+        color_end=settings.get("color_end", "#C8102E"),
+        dialog_alert_seconds=int(settings.get("dialog_alert_seconds", 2) or 0),
     )
 
 
@@ -104,6 +108,7 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
 
         out = output_path(video, settings)
         state = load_state()
+        _cleanup_previous(state.get(str(job["rating_key"])), out, log)
         own_hashes = {v.get("sha") for v in state.values()}
         backup = None
         if out.exists() and _sha(out) not in own_hashes:
@@ -157,6 +162,21 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
         job["status"] = "error"
         log(f"Fehler: {e}")
         traceback.print_exc()
+
+
+def _cleanup_previous(entry: dict | None, new_out: Path, log) -> None:
+    """If the file name or format changed since the last run, delete our old file
+    (and put back the original it replaced), so Plex doesn't show two tracks."""
+    if not entry or entry.get("path") == str(new_out):
+        return
+    old = Path(entry["path"])
+    if old.exists() and _sha(old) == entry.get("sha"):
+        old.unlink()
+        log(f"Alte Datei entfernt: {old.name}")
+    b = entry.get("backup")
+    if b and Path(b).exists() and not old.exists():
+        Path(b).rename(old)
+        log(f"Ursprüngliche Datei wiederhergestellt: {old.name}")
 
 
 def remove(rating_key: str) -> dict:

@@ -36,6 +36,10 @@ class WarningStyle:
     offset_seconds: float = 0.0
     position_top: bool = False  # put warnings on top of the screen (SRT {\an8} / ASS alignment 8)
     merge_mode: str = "combined"  # "combined" (one cue, no overlaps) | "separate" (overlapping cues)
+    gradient: bool = True  # countdown colour fades from color_start (first second) to color_end (last)
+    color_start: str = "#FFA03C"
+    color_end: str = "#C8102E"
+    dialog_alert_seconds: int = 2  # normal subtitles turn color_end this many seconds before a scare
     extra: dict = field(default_factory=dict)
 
 
@@ -116,18 +120,22 @@ def parse_timecode(t: str) -> int:
     return ((h * 60 + m) * 60 + s) * 1000
 
 
-def build_countdown(jumpscares: list[Jumpscare], style: WarningStyle) -> list[CountdownTick]:
-    """One tick per second before each jumpscare. When warnings of two scares overlap,
-    the nearer (next upcoming) jumpscare wins, so the countdown never jumps backwards
-    inside one window."""
-    lead = max(1, int(style.lead_seconds)) * 1000
+def effective_scares(jumpscares: list[Jumpscare], style: WarningStyle) -> list[Jumpscare]:
     off = int(round(style.offset_seconds * 1000))
     scares = sorted(
         (Jumpscare(j.at + off, j.severity, j.desc) for j in jumpscares
          if not style.major_only or j.severity == "major"),
         key=lambda j: j.at,
     )
-    scares = [j for j in scares if j.at > 0]
+    return [j for j in scares if j.at > 0]
+
+
+def build_countdown(jumpscares: list[Jumpscare], style: WarningStyle) -> list[CountdownTick]:
+    """One tick per second before each jumpscare. When warnings of two scares overlap,
+    the nearer (next upcoming) jumpscare wins, so the countdown never jumps backwards
+    inside one window."""
+    lead = max(1, int(style.lead_seconds)) * 1000
+    scares = effective_scares(jumpscares, style)
     ticks: list[CountdownTick] = []
     prev_at = -10**12
     for j in scares:
@@ -158,16 +166,58 @@ def tick_text(tick: CountdownTick, style: WarningStyle) -> str:
         return f"{sev.upper()} JUMPSCARE IN {tick.n}"
 
 
+def _hex(c: str) -> tuple[int, int, int]:
+    h = c.lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", h):
+        h = "FF2D2D"
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def tick_color(tick: CountdownTick, style: WarningStyle) -> str:
+    if not style.gradient:
+        return style.color_major if tick.severity == "major" else style.color_minor
+    lead = max(1, int(style.lead_seconds))
+    f = 1.0 if lead == 1 else min(1.0, max(0.0, (lead - tick.n) / (lead - 1)))
+    a, b = _hex(style.color_start), _hex(style.color_end)
+    return "#" + "".join(f"{round(x + (y - x) * f):02X}" for x, y in zip(a, b))
+
+
 def _srt_color(text: str, color: str) -> str:
     return f'<font color="{color}">{html.escape(text, quote=False)}</font>'
 
 
 def warning_cues_srt(jumpscares: list[Jumpscare], style: WarningStyle) -> list[Cue]:
-    cues = []
-    for t in build_countdown(jumpscares, style):
-        color = style.color_major if t.severity == "major" else style.color_minor
-        cues.append(Cue(t.start, t.end, _srt_color(tick_text(t, style), color)))
-    return cues
+    return [Cue(t.start, t.end, _srt_color(tick_text(t, style), tick_color(t, style)))
+            for t in build_countdown(jumpscares, style)]
+
+
+def alert_windows(jumpscares: list[Jumpscare], style: WarningStyle) -> list[tuple[int, int]]:
+    secs = max(0, int(style.dialog_alert_seconds or 0))
+    if not secs:
+        return []
+    wins: list[list[int]] = []
+    for j in effective_scares(jumpscares, style):
+        a, b = max(0, j.at - secs * 1000), j.at
+        if wins and a <= wins[-1][1]:
+            wins[-1][1] = max(wins[-1][1], b)
+        else:
+            wins.append([a, b])
+    return [(a, b) for a, b in wins]
+
+
+def tint_dialogue(dialogue: list[Cue], jumpscares: list[Jumpscare], style: WarningStyle) -> list[Cue]:
+    """Splits dialogue cues at the alert windows and colours the parts inside them."""
+    wins = alert_windows(jumpscares, style)
+    if not wins:
+        return list(dialogue)
+    out: list[Cue] = []
+    for c in dialogue:
+        cuts = sorted({c.start, c.end} | {x for w in wins for x in w if c.start < x < c.end})
+        for a, b in zip(cuts, cuts[1:]):
+            inside = any(wa <= a and b <= wb for wa, wb in wins)
+            text = f'<font color="{style.color_end}">{c.text}</font>' if inside else c.text
+            out.append(Cue(a, b, text))
+    return out
 
 
 # --------------------------------------------------------------------------- merge
@@ -175,9 +225,12 @@ def warning_cues_srt(jumpscares: list[Jumpscare], style: WarningStyle) -> list[C
 
 def merge_srt(dialogue: list[Cue], jumpscares: list[Jumpscare], style: WarningStyle) -> str:
     warnings = warning_cues_srt(jumpscares, style)
+    dialogue = tint_dialogue(dialogue, jumpscares, style)
     top = "{\\an8}" if style.position_top else ""
 
-    if style.merge_mode == "separate":
+    # Warnings at the top only work as their own cues; in one combined cue they would
+    # be pulled down to the dialogue whenever both are on screen.
+    if style.merge_mode == "separate" or style.position_top:
         cues = list(dialogue) + [Cue(w.start, w.end, top + w.text) for w in warnings]
         cues.sort(key=lambda c: (c.start, c.end))
         return write_srt(cues)
@@ -223,6 +276,11 @@ def _ass_time(ms: int) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
+def _ass_bgr(hex_color: str) -> str:
+    r, g, b = _hex(hex_color)
+    return f"{b:02X}{g:02X}{r:02X}"
+
+
 def _ass_color(hex_color: str) -> str:
     h = hex_color.lstrip("#")
     if len(h) != 6:
@@ -235,7 +293,9 @@ _TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _srt_to_ass_text(text: str) -> str:
-    t = text.replace("<i>", "{\\i1}").replace("</i>", "{\\i0}")
+    t = re.sub(r'<font color="?(#[0-9a-fA-F]{6})"?>', lambda m: "{\\c&H" + _ass_bgr(m.group(1)) + "&}", text)
+    t = t.replace("</font>", "{\\c}")
+    t = t.replace("<i>", "{\\i1}").replace("</i>", "{\\i0}")
     t = t.replace("<b>", "{\\b1}").replace("</b>", "{\\b0}")
     t = _TAG_RE.sub("", t)
     return html.unescape(t).replace("\n", "\\N")
@@ -261,9 +321,11 @@ Style: JumpMinor,Arial,72,{_ass_color(style.color_minor)},&H000000FF,&H00000000,
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = []
+    dialogue = tint_dialogue(dialogue, jumpscares, style)
     for c in dialogue:
         lines.append(f"Dialogue: 0,{_ass_time(c.start)},{_ass_time(c.end)},Default,,0,0,0,,{_srt_to_ass_text(c.text)}")
     for t in build_countdown(jumpscares, style):
         st = "JumpMajor" if t.severity == "major" else "JumpMinor"
-        lines.append(f"Dialogue: 1,{_ass_time(t.start)},{_ass_time(t.end)},{st},,0,0,0,,{tick_text(t, style)}")
+        color = "{\\c&H" + _ass_bgr(tick_color(t, style)) + "&}"
+        lines.append(f"Dialogue: 1,{_ass_time(t.start)},{_ass_time(t.end)},{st},,0,0,0,,{color}{tick_text(t, style)}")
     return header + "\n".join(lines) + "\n"

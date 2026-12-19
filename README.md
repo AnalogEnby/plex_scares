@@ -81,11 +81,14 @@ Downloads pro Tag möglich, mit Nutzername und Passwort mehr.
 | `SUBTITLE_LANGUAGE` | `en` | Sprache der normalen Untertitel |
 | `LEAD_SECONDS` | `5` | Länge des Countdowns |
 | `WARNING_TEMPLATE` | `{SEVERITY} JUMPSCARE IN {n}` | Text; Platzhalter `{n}`, `{SEVERITY}`, `{Severity}`, `{severity}`, `{bar}` |
-| `COLOR_MAJOR` / `COLOR_MINOR` | `#FF2D2D` | Farbe für heftige / leichte Jumpscares |
+| `GRADIENT` | `true` | Countdown-Farbe läuft von `COLOR_START` (bei 5) nach `COLOR_END` (bei 1) |
+| `COLOR_START` / `COLOR_END` | `#FFA03C` / `#C8102E` | Orange → Blutrot |
+| `COLOR_MAJOR` / `COLOR_MINOR` | `#FF2D2D` | feste Farben, wenn `GRADIENT=false` |
+| `DIALOG_ALERT_SECONDS` | `2` | so viele Sekunden vor dem Jumpscare werden auch die normalen Untertitel rot, danach wieder weiß (0 = aus) |
 | `MAJOR_ONLY` | `false` | nur vor heftigen Jumpscares warnen |
-| `POSITION_TOP` | `false` | Warnungen oben im Bild |
+| `POSITION_TOP` | `false` | Warnungen oben im Bild, normale Untertitel bleiben unten |
 | `OUTPUT_FORMAT` | `srt` | `srt` oder `ass` |
-| `FILENAME_SUFFIX` | `.en` | ergibt `Film.en.srt` |
+| `FILENAME_SUFFIX` | `.en` | ergibt `Film.en.srt`; `.en.sdh` erscheint in Plex als „English SDH“ |
 | `MERGE_MODE` | `combined` | `combined` (keine Überlappungen) oder `separate` |
 | `REFRESH_PLEX` | `true` | Plex nach dem Speichern aktualisieren |
 
@@ -98,6 +101,12 @@ Downloads pro Tag möglich, mit Nutzername und Passwort mehr.
   Smart-TV-Apps und Android zeigen die Farbe an. Falls ein Gerät die Farbe ignoriert,
   stell auf `ASS` um; dann rendert Plex die Untertitel selbst, Farbe und Position
   stimmen garantiert (dafür muss der Server dabei eventuell transkodieren).
+* **Warnungen oben:** In SRT nutzt die App dafür das Kennzeichen `{\an8}`. Plex Web und viele
+  Apps beachten es, einige Geräte (z. B. Roku, manche Android-TV-Apps) nicht. Dann hilft
+  das Format `ASS`.
+* **Spur-Name in Plex:** Einen freien Namen erlaubt Plex bei externen Untertiteln nicht.
+  Mit der Endung `.en.sdh` heißt die Spur „English SDH“ und ist so leicht zu erkennen.
+  Ändert sich Name oder Format, löscht die App beim nächsten Erstellen ihre alte Datei.
 * **Zeitversatz:** Die Zeiten auf whenjumpscare.com passen zu einer bestimmten
   Fassung des Films. Kommen die Warnungen zu früh oder zu spät, trag im Film-Dialog
   einen Versatz in Sekunden ein und erstell die Datei neu.
