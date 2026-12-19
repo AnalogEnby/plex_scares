@@ -37,7 +37,8 @@ def test_offset_and_major_only():
 
 
 def test_combined_merge_has_no_overlaps_and_red_text():
-    out = merge_srt(parse_srt(DIALOGUE), [Jumpscare(parse_timecode("00:00:10"), "major")], WarningStyle())
+    style = WarningStyle(gradient=False, dialog_alert_seconds=0)
+    out = merge_srt(parse_srt(DIALOGUE), [Jumpscare(parse_timecode("00:00:10"), "major")], style)
     cues = parse_srt(out)
     assert all(a.end <= b.start for a, b in zip(cues, cues[1:]))
     at9 = next(c for c in cues if c.start <= 9000 < c.end)
@@ -49,7 +50,7 @@ def test_combined_merge_has_no_overlaps_and_red_text():
 
 
 def test_separate_mode_and_top_position():
-    style = WarningStyle(merge_mode="separate", position_top=True)
+    style = WarningStyle(position_top=True, dialog_alert_seconds=0)
     out = merge_srt(parse_srt(DIALOGUE), [Jumpscare(10000)], style)
     assert "{\\an8}<font" in out
     assert len(parse_srt(out)) == 2 + 5
@@ -62,7 +63,39 @@ def test_template_placeholders():
 
 
 def test_ass_output():
-    out = merge_ass(parse_srt(DIALOGUE), [Jumpscare(10000, "major")], WarningStyle(color_major="#FF0000"))
+    out = merge_ass(parse_srt(DIALOGUE), [Jumpscare(10000, "major")], WarningStyle(color_major="#FF0000", gradient=False))
     assert "Style: JumpMajor,Arial,72,&H000000FF" in out
-    assert "Dialogue: 1,0:00:05.00,0:00:06.00,JumpMajor,,0,0,0,,MAJOR JUMPSCARE IN 5" in out
+    assert "Dialogue: 1,0:00:05.00,0:00:06.00,JumpMajor,,0,0,0,,{\\c&H0000FF&}MAJOR JUMPSCARE IN 5" in out
     assert "{\\i1}Hello?{\\i0}" in out
+
+
+def test_gradient_from_orange_to_blood_red():
+    style = WarningStyle(color_start="#FFA03C", color_end="#C8102E")
+    cues = parse_srt(merge_srt([], [Jumpscare(10000)], style))
+    assert '<font color="#FFA03C">' in cues[0].text and "IN 5" in cues[0].text
+    assert '<font color="#C8102E">' in cues[-1].text and "IN 1" in cues[-1].text
+    assert '<font color="#E45835">' in cues[2].text  # halfway
+
+
+def test_dialogue_turns_red_two_seconds_before_and_white_after():
+    dialogue = parse_srt(DIALOGUE)  # line 8.0s - 11.5s
+    cues = parse_srt(merge_srt(dialogue, [Jumpscare(10000)], WarningStyle()))
+    at7 = next(c for c in cues if c.start <= 7000 < c.end)
+    assert "Did you hear" not in at7.text
+    at85 = next(c for c in cues if c.start <= 8500 < c.end)
+    assert "Did you hear that?" in at85.text and '#C8102E">Did you hear' in at85.text
+    at105 = next(c for c in cues if c.start <= 10500 < c.end)
+    assert at105.text == "Did you hear that?"
+
+
+def test_top_position_keeps_warning_separate_from_dialogue():
+    out = merge_srt(parse_srt(DIALOGUE), [Jumpscare(10000)], WarningStyle(position_top=True))
+    cues = parse_srt(out)
+    warn = [c for c in cues if "JUMPSCARE" in c.text]
+    assert len(warn) == 5 and all(c.text.startswith("{\\an8}") for c in warn)
+    assert not any("JUMPSCARE" in c.text and "Did you" in c.text for c in cues)
+
+
+def test_ass_tints_dialogue():
+    out = merge_ass(parse_srt(DIALOGUE), [Jumpscare(10000)], WarningStyle())
+    assert "Default,,0,0,0,,{\\c&H2E10C8&}Did you hear that?{\\c}" in out

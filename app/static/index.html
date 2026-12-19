@@ -83,10 +83,17 @@
               <div class="field"><input name="template" placeholder=" "><label>Text</label></div>
             </div>
             <p class="supporting">Platzhalter: <code>{n}</code> Sekunden, <code>{SEVERITY}</code>/<code>{Severity}</code> MAJOR/MINOR, <code>{bar}</code> ●●●○○</p>
-            <div class="row">
+            <label class="switch-row"><span>Farbverlauf im Countdown</span><input type="checkbox" name="gradient" class="switch"></label>
+            <div class="row" id="colors-gradient">
+              <label class="color-field"><input name="color_start" type="color"><span>Farbe am Anfang (5)</span></label>
+              <label class="color-field"><input name="color_end" type="color"><span>Farbe am Ende (1)</span></label>
+            </div>
+            <div class="row" id="colors-fixed">
               <label class="color-field"><input name="color_major" type="color"><span>Farbe heftige Jumpscares</span></label>
               <label class="color-field"><input name="color_minor" type="color"><span>Farbe leichte Jumpscares</span></label>
             </div>
+            <div class="field"><input name="dialog_alert_seconds" type="number" min="0" max="10" placeholder=" "><label>Normale Untertitel rot färben (Sekunden vorher)</label>
+              <p class="supporting">So viele Sekunden vor dem Jumpscare werden auch die normalen Untertitel in der Endfarbe angezeigt, danach wieder weiß. 0 schaltet das aus.</p></div>
             <label class="switch-row"><span>Nur heftige Jumpscares warnen</span><input type="checkbox" name="major_only" class="switch"></label>
             <label class="switch-row"><span>Warnungen oben im Bild anzeigen</span><input type="checkbox" name="position_top" class="switch"></label>
             <div class="preview" id="style-preview" aria-hidden="true">
@@ -102,13 +109,17 @@
                 <option value="srt">SRT (läuft überall)</option>
                 <option value="ass">ASS (genaue Farben und Position)</option>
               </select><label>Format</label></div>
-              <div class="field"><input name="filename_suffix" placeholder=" "><label>Dateiname-Endung</label></div>
+              <div class="field select"><select name="filename_suffix">
+                <option value=".en">.en → in Plex „English“</option>
+                <option value=".en.sdh">.en.sdh → in Plex „English SDH“</option>
+                <option value=".en.forced">.en.forced → in Plex „English (Forced)“, wird automatisch eingeschaltet</option>
+              </select><label>Dateiname-Endung</label></div>
             </div>
             <div class="field select"><select name="merge_mode">
               <option value="combined">Zusammengefasst (eine Zeile pro Moment, am kompatibelsten)</option>
               <option value="separate">Getrennt (überlappende Untertitel)</option>
             </select><label>Zusammenführen</label></div>
-            <p class="supporting">Beispiel: <code>Der Film (2020).mkv</code> → <code id="filename-example"></code>. Eine vorhandene Datei mit diesem Namen wird als <code>.orig</code> gesichert.</p>
+            <p class="supporting">Beispiel: <code>Der Film (2020).mkv</code> → <code id="filename-example"></code>. Eine vorhandene Datei mit diesem Namen wird als <code>.orig</code> gesichert. Einen freien Namen für die Spur erlaubt Plex bei externen Untertiteln leider nicht; im Format ASS steht in Plex zusätzlich „ASS“ statt „SRT“ dabei.</p>
             <label class="switch-row"><span>Plex nach dem Speichern aktualisieren</span><input type="checkbox" name="refresh_plex" class="switch"></label>
           </div>
 

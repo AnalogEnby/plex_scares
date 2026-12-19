@@ -271,21 +271,39 @@ function formData() {
   return out;
 }
 
+let previewN = 5;
+function mix(a, b, f) {
+  const p = (h) => [1, 3, 5].map((i) => parseInt((h || "#ff2d2d").slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * f).toString(16).padStart(2, "0")).join("");
+}
+
 function updatePreview() {
   const d = formData();
-  const n = 3;
   const lead = Math.max(1, d.lead_seconds || 5);
-  let txt = (d.template || "").replaceAll("{n}", n).replaceAll("{SEVERITY}", "MAJOR").replaceAll("{Severity}", "Major").replaceAll("{severity}", "major")
+  if (previewN > lead) previewN = lead;
+  const n = previewN;
+  const txt = (d.template || "").replaceAll("{n}", n).replaceAll("{SEVERITY}", "MAJOR").replaceAll("{Severity}", "Major").replaceAll("{severity}", "major")
     .replaceAll("{bar}", "●".repeat(n) + "○".repeat(Math.max(0, lead - n)));
+  const color = d.gradient ? mix(d.color_start, d.color_end, lead === 1 ? 1 : (lead - n) / (lead - 1)) : d.color_major;
   const w = $("#style-preview .preview-warning");
   w.textContent = txt;
-  w.style.color = d.color_major;
+  w.style.color = color;
+  $("#style-preview .preview-dialog").style.color = n <= (d.dialog_alert_seconds || 0) ? d.color_end : "#fff";
   $("#style-preview").classList.toggle("top", !!d.position_top);
+  $("#colors-gradient").hidden = !d.gradient;
+  $("#colors-fixed").hidden = !!d.gradient;
   const ext = d.output_format === "ass" ? ".ass" : ".srt";
   let suf = d.filename_suffix || "";
   if (suf && !suf.startsWith(".")) suf = "." + suf;
   $("#filename-example").textContent = `Der Film (2020)${suf}${ext}`;
 }
+setInterval(() => {
+  if ($("#view-settings").hidden || !state.settings) return;
+  const lead = Math.max(1, Number(form.elements.lead_seconds.value) || 5);
+  previewN = previewN <= 1 ? lead : previewN - 1;
+  updatePreview();
+}, 1000);
 form.addEventListener("input", updatePreview);
 
 form.addEventListener("submit", async (e) => {
