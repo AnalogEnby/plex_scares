@@ -72,7 +72,13 @@
           <div class="card outlined">
             <h2 class="title-medium"><span class="ms">subtitles</span><span data-i18n="set.subs"></span></h2>
             <div class="row">
-              <div class="field"><input name="language" placeholder=" "><label data-i18n="set.language"></label></div>
+              <div class="field select"><select name="language" class="lang-select"></select><label data-i18n="set.language"></label></div>
+              <div class="field select"><select name="language_mode">
+                <option value="fixed" data-i18n="set.lang_fixed"></option>
+                <option value="per_movie" data-i18n="set.lang_per_movie"></option>
+              </select><label data-i18n="set.lang_mode"></label></div>
+            </div>
+            <div class="row">
               <div class="field"><input name="subtitle_sources" placeholder=" "><label data-i18n="set.sources"></label></div>
             </div>
             <p class="supporting" data-i18n-html="set.sources_help"></p>

@@ -9,7 +9,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import config, whenjumpscare
+from . import config, scaredata
 from . import offset as offset_mod
 from .i18n import AppError, error_text, tr
 from .plex import Plex
@@ -59,6 +59,15 @@ def style_from(settings: dict, offset: float = 0.0) -> WarningStyle:
     )
 
 
+def movie_language(rating_key: str, settings: dict) -> str:
+    """Per-movie choice (remembered from the last run) or the fixed language."""
+    if settings.get("language_mode") == "per_movie":
+        entry = load_state().get(str(rating_key)) or {}
+        if entry.get("language"):
+            return entry["language"]
+    return (settings.get("language") or "en").strip().lower()
+
+
 def output_path(video: Path, settings: dict) -> Path:
     ext = ".ass" if settings.get("output_format") == "ass" else ".srt"
     lang = (settings.get("language") or "en").strip().lower()
@@ -79,9 +88,9 @@ def _new_job(kind: str, rating_key: str) -> dict:
 
 
 def start(rating_key: str, offset: float = 0.0, tmdb_override: int | None = None,
-          warnings_only: bool = False, auto_offset: bool = False) -> dict:
+          warnings_only: bool = False, auto_offset: bool = False, language: str | None = None) -> dict:
     job = _new_job("create", rating_key)
-    threading.Thread(target=_run, args=(job, offset, tmdb_override, warnings_only, auto_offset),
+    threading.Thread(target=_run, args=(job, offset, tmdb_override, warnings_only, auto_offset, language),
                      daemon=True).start()
     return job
 
@@ -108,12 +117,9 @@ def _prepare(job: dict, settings: dict, tmdb_override: int | None, log, need_wri
     folder_ok = is_writable_dir(video.parent) if need_write else video.exists()
     if not folder_ok:
         raise AppError("job.folder", folder=str(video.parent))
-    tmdb_id = tmdb_override or movie["tmdb_id"]
-    if not tmdb_id:
-        raise AppError("job.no_tmdb")
-    log("job.load_scares")
-    data = whenjumpscare.fetch_movie(int(tmdb_id))
-    scares = whenjumpscare.to_jumpscares(data)
+    data = scaredata.fetch(movie, settings, tmdb_override, log)
+    scares = scaredata.to_jumpscares(data)
+    log("job.scares_source", source=scaredata.source_name(data))
     if not scares:
         raise AppError("job.no_scares")
     majors = sum(1 for s in scares if s.severity == "major")
@@ -150,8 +156,11 @@ def _run_detect(job: dict, tmdb_override: int | None) -> None:
         _fail(job, e, lang, log)
 
 
-def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: bool, auto_offset: bool) -> None:
+def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: bool, auto_offset: bool,
+         language: str | None = None) -> None:
     settings = config.load()
+    if language:
+        settings = {**settings, "language": language.strip().lower()}
     lang = settings.get("ui_language", "en")
     log = _logger(job, lang)
     try:
@@ -206,7 +215,7 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
             state[str(job["rating_key"])] = {
                 "path": str(out), "sha": _sha(out), "created": time.time(),
                 "jumpscares": len(scares), "source": source, "offset": offset,
-                "warnings_only": warnings_only,
+                "warnings_only": warnings_only, "language": settings.get("language", "en"),
                 "backup": str(backup) if backup else None, "title": movie["title"],
             }
             _save_state(state)

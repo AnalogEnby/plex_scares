@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, jobs, whenjumpscare
+from . import config, jobs, scaredata, wheresthejump, whenjumpscare
 from .i18n import AppError, error_text, tr
 from .plex import Plex, PlexError
 from .sources import is_writable_dir
@@ -54,7 +54,7 @@ def put_settings(body: dict):
 def test_settings():
     s = config.load()
     lang = s.get("ui_language", "en")
-    result = {"plex": None, "whenjumpscare": None, "opensubtitles": None}
+    result = {"plex": None, "whenjumpscare": None, "wheresthejump": None, "opensubtitles": None}
     try:
         secs = Plex(s["plex_url"], s["plex_token"]).movie_sections()
         result["plex"] = {"ok": True, "msg": tr(lang, "plex.sections_found", n=len(secs))}
@@ -65,6 +65,12 @@ def test_settings():
         result["whenjumpscare"] = {"ok": True, "msg": tr(lang, "wjs.available", n=n)}
     except Exception as e:  # noqa: BLE001
         result["whenjumpscare"] = {"ok": False, "msg": str(e)}
+    if "wheresthejump" in scaredata.enabled(s):
+        idx = wheresthejump.cached_index()
+        result["wheresthejump"] = ({"ok": True, "msg": tr(lang, "wtj.available", n=len(idx))} if idx
+                                   else {"ok": True, "msg": tr(lang, "wtj.pending")})
+    else:
+        result.pop("wheresthejump")
     if s.get("opensubtitles_api_key"):
         try:
             r = httpx.get("https://api.opensubtitles.com/api/v1/infos/formats",
@@ -87,13 +93,23 @@ def libraries():
 @app.get("/api/libraries/{key}/movies")
 def movies(key: str):
     items = _wrap(_plex().movies, key)
-    try:
-        avail = whenjumpscare.available_ids()
-    except Exception:  # noqa: BLE001
-        avail = None
+    srcs = scaredata.enabled(config.load())
+    avail = wtj = None
+    if "whenjumpscare" in srcs:
+        try:
+            avail = whenjumpscare.available_ids()
+        except Exception:  # noqa: BLE001
+            avail = None
+    if "wheresthejump" in srcs:
+        idx = wheresthejump.cached_index()
+        wtj = wheresthejump.available_keys(idx) if idx is not None else None
     state = jobs.load_state()
     for m in items:
-        m["has_jumpscares"] = None if avail is None else (m["tmdb_id"] in avail)
+        known = None
+        if avail is not None or wtj is not None:
+            known = bool((avail and m["tmdb_id"] in avail)
+                         or (wtj and wheresthejump.has_movie(wtj, m["title"], m["year"])))
+        m["has_jumpscares"] = known
         m["generated"] = str(m["rating_key"]) in state
     return items
 
@@ -103,23 +119,21 @@ def movie_detail(rating_key: str, tmdb: int | None = None):
     s = config.load()
     lang = s.get("ui_language", "en")
     m = _wrap(_plex().movie, rating_key)
-    tmdb_id = tmdb or m["tmdb_id"]
     m["jumpscare_data"] = None
     m["jumpscare_error"] = None
-    if tmdb_id:
-        try:
-            m["jumpscare_data"] = whenjumpscare.fetch_movie(int(tmdb_id))
-        except whenjumpscare.NotFound as e:
-            m["jumpscare_error"] = e.text(lang)
-        except httpx.HTTPError as e:
-            m["jumpscare_error"] = tr(lang, "wjs.unreachable", error=str(e))
-    else:
-        m["jumpscare_error"] = tr(lang, "wjs.no_tmdb")
+    try:
+        data = scaredata.fetch(m, s, tmdb)
+        data["source_name"] = scaredata.source_name(data)
+        m["jumpscare_data"] = data
+    except AppError as e:
+        m["jumpscare_error"] = e.text(lang)
+    m["language"] = jobs.movie_language(rating_key, s)
+    m["language_mode"] = s.get("language_mode", "fixed")
     if m["files"]:
         local = Path(config.map_path(m["files"][0], s))
         m["local_path"] = str(local)
         m["folder_ok"] = is_writable_dir(local.parent)
-        m["output_path"] = str(jobs.output_path(local, s))
+        m["output_path"] = str(jobs.output_path(local, {**s, "language": m["language"]}))
     else:
         m["local_path"] = None
         m["folder_ok"] = False
@@ -144,11 +158,13 @@ class JobRequest(BaseModel):
     tmdb_id: int | None = None
     warnings_only: bool = False
     auto_offset: bool = False
+    language: str | None = None
 
 
 @app.post("/api/jobs")
 def create_job(req: JobRequest):
-    return jobs.start(req.rating_key, req.offset_seconds, req.tmdb_id, req.warnings_only, req.auto_offset)
+    return jobs.start(req.rating_key, req.offset_seconds, req.tmdb_id, req.warnings_only, req.auto_offset,
+                      req.language)
 
 
 class DetectRequest(BaseModel):
@@ -191,7 +207,7 @@ def preview(req: PreviewRequest):
     """Warning track only, for a quick look in the UI."""
     data = _wrap(whenjumpscare.fetch_movie, req.tmdb_id)
     style = jobs.style_from(config.load(), req.offset_seconds)
-    return Response(merge_srt([], whenjumpscare.to_jumpscares(data), style), media_type="text/plain")
+    return Response(merge_srt([], scaredata.to_jumpscares(data), style), media_type="text/plain")
 
 
 @app.get("/healthz")

@@ -113,11 +113,12 @@ class CountdownTick:
 
 
 def parse_timecode(t: str) -> int:
-    parts = [int(p or 0) for p in t.strip().split(":")]
+    """'HH:MM:SS', 'MM:SS' or with fractions ('00:18:00,500') -> milliseconds."""
+    parts = [p or "0" for p in t.strip().replace(",", ".").split(":")]
     while len(parts) < 3:
-        parts.insert(0, 0)
+        parts.insert(0, "0")
     h, m, s = parts[-3:]
-    return ((h * 60 + m) * 60 + s) * 1000
+    return int(round(((int(h) * 60 + int(m)) * 60 + float(s)) * 1000))
 
 
 def effective_scares(jumpscares: list[Jumpscare], style: WarningStyle) -> list[Jumpscare]:

@@ -163,13 +163,16 @@ function renderDetail(m, tmdbOverride) {
     const total = Math.max((m.duration || 0) / 1000, ...scares.map((s) => tcToSec(s.t) + 60));
     html += `<div class="section"><p class="section-title">${esc(t("det.when"))}</p>
       <div class="timeline">${scares.map((s) => `<i class="${s.severity === "major" ? "major" : ""}" style="left:${(tcToSec(s.t) / total) * 100}%"></i>`).join("")}</div>
-      <div class="timeline-legend"><span>0:00</span><a href="${esc(data.url)}" target="_blank" rel="noopener" class="btn text" style="height:auto">whenjumpscare.com <span class="ms" style="font-size:16px;margin:0">open_in_new</span></a><span>${fmtDuration(total * 1000)}</span></div>
+      <div class="timeline-legend"><span>0:00</span><a href="${esc(data.url)}" target="_blank" rel="noopener" class="btn text" style="height:auto">${esc(data.source_name || "whenjumpscare.com")} <span class="ms" style="font-size:16px;margin:0">open_in_new</span></a><span>${fmtDuration(total * 1000)}</span></div>
       <details><summary>${esc(t("det.show_all"))}<span class="ms">expand_more</span></summary>
         <ul class="list-scares">${scares.map((s) => `<li><span class="tc">${esc(s.t)}</span><span class="sev ${s.severity}">${esc(t(s.severity === "major" ? "det.sev_major" : "det.sev_minor"))}</span><span>${esc(s.desc)}</span></li>`).join("")}</ul>
       </details></div>`;
   }
 
   const autoDefault = state.settings ? state.settings.auto_offset !== false : true;
+  if (m.language_mode === "per_movie") {
+    html += `<div class="section"><div class="field select"><select id="opt-lang">${langOptions(m.language)}</select><label>${esc(t("det.language"))}</label></div></div>`;
+  }
   html += `<div class="section inline-fields">
       <div class="field with-action"><input id="opt-offset" type="number" step="0.1" value="${m.generated?.offset || 0}" placeholder=" "><label>${esc(t("det.offset"))}</label>
         <button class="btn text" id="detect" type="button" ${data && m.local_path ? "" : "disabled"}><span class="ms">graphic_eq</span><span>${esc(t("det.detect"))}</span></button>
@@ -183,7 +186,7 @@ function renderDetail(m, tmdbOverride) {
   if (!m.folder_ok) {
     html += `<div class="result err"><span class="ms">folder_off</span><div>${esc(t("det.folder"))}<br><code>${esc(m.local_path || t("det.no_file"))}</code><br>${esc(t("det.folder_help"))}</div></div>`;
   } else {
-    html += `<p class="supporting" style="margin:12px 0 0">${esc(t("det.saved_as"))} <code>${esc(m.output_path)}</code></p>`;
+    html += `<p class="supporting" style="margin:12px 0 0">${esc(t("det.saved_as"))} <code id="out-path">${esc(m.output_path)}</code></p>`;
   }
 
   const can = data && m.folder_ok ? "" : "disabled";
@@ -203,6 +206,10 @@ function renderDetail(m, tmdbOverride) {
   $("#go-warnings")?.addEventListener("click", () => runJob(m, true));
   $("#go-both")?.addEventListener("click", () => runJob(m, false));
   $("#detect")?.addEventListener("click", () => detectOffset(m));
+  $("#opt-lang")?.addEventListener("change", (e) => {
+    const p = $("#out-path");
+    if (p) p.textContent = p.textContent.replace(/\.[a-z]{2,3}((?:\.(?:forced|sdh))?\.(?:ass|srt))$/, `.${e.target.value}$1`);
+  });
   $("#remove")?.addEventListener("click", async () => {
     try {
       const r = await api(`/api/movies/${encodeURIComponent(m.rating_key)}/subtitle`, { method: "DELETE" });
@@ -261,6 +268,7 @@ async function runJob(m, warningsOnly) {
     tmdb_id: parseInt($("#opt-tmdb").value, 10) || null,
     warnings_only: warningsOnly,
     auto_offset: $("#opt-auto").checked,
+    language: $("#opt-lang")?.value || null,
   };
   let job;
   try {
@@ -301,6 +309,7 @@ async function loadSettings() {
     state.settings = await api("/api/settings");
   } catch (e) { snack(e.message); return; }
   if (state.settings.ui_language && state.settings.ui_language !== LANG) setLang(state.settings.ui_language);
+  form.elements.language.innerHTML = langOptions(state.settings.language || "en");
   for (const [k, v] of Object.entries(state.settings)) {
     const el = form.elements[k];
     if (!el) continue;
@@ -353,7 +362,12 @@ setInterval(() => {
   updatePreview();
 }, 1000);
 form.addEventListener("input", updatePreview);
-form.elements.ui_language.addEventListener("change", (e) => { setLang(e.target.value); updatePreview(); renderGrid(); });
+form.elements.ui_language.addEventListener("change", (e) => {
+  setLang(e.target.value);
+  form.elements.language.innerHTML = langOptions(form.elements.language.value);
+  updatePreview();
+  renderGrid();
+});
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -370,7 +384,7 @@ $("#test-btn").addEventListener("click", async () => {
   try {
     await api("/api/settings", { method: "PUT", body: JSON.stringify(formData()) });
     const r = await api("/api/settings/test", { method: "POST" });
-    const names = { plex: t("test.plex"), whenjumpscare: t("test.wjs"), opensubtitles: t("test.os") };
+    const names = { plex: t("test.plex"), whenjumpscare: t("test.wjs"), wheresthejump: "wheresthejump.com", opensubtitles: t("test.os") };
     out.innerHTML = Object.entries(r).map(([k, v]) =>
       `<div class="result ${v.ok ? "ok" : "err"}"><span class="ms">${v.ok ? "check_circle" : "error"}</span><div><strong>${esc(names[k])}:</strong> ${esc(v.msg)}</div></div>`).join("");
   } catch (e) {
