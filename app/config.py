@@ -31,8 +31,11 @@ def defaults() -> dict:
         "opensubtitles_password": os.environ.get("OPENSUBTITLES_PASSWORD", ""),
         "subtitle_sources": os.environ.get("SUBTITLE_SOURCES", "local,embedded,opensubtitles"),
         "language": os.environ.get("SUBTITLE_LANGUAGE", "en"),
-        "output_format": os.environ.get("OUTPUT_FORMAT", "srt"),  # srt | ass
-        "filename_suffix": os.environ.get("FILENAME_SUFFIX", ".en"),  # Movie<suffix>.srt
+        "ui_language": os.environ.get("UI_LANGUAGE", "en"),  # en | de
+        "output_format": os.environ.get("OUTPUT_FORMAT", "ass"),  # ass | srt
+        # Movie.<language>[.<flag>].ass  — flag: "forced", "sdh" or "" (Plex shows it in the track name)
+        "subtitle_flag": os.environ.get("SUBTITLE_FLAG", "forced"),
+        "auto_offset": _env_bool("AUTO_OFFSET", True),
         "lead_seconds": int(os.environ.get("LEAD_SECONDS", "5")),
         "template": os.environ.get("WARNING_TEMPLATE", "{SEVERITY} JUMPSCARE IN {n}"),
         "color_major": os.environ.get("COLOR_MAJOR", "#FF2D2D"),
@@ -53,9 +56,15 @@ def load() -> dict:
     f = CONFIG_DIR / "settings.json"
     if f.exists():
         try:
-            data.update(json.loads(f.read_text()))
+            stored = json.loads(f.read_text())
         except (OSError, json.JSONDecodeError):
-            pass
+            stored = {}
+        # settings from v1.0/v1.1 stored the whole suffix (".en.sdh")
+        old = stored.pop("filename_suffix", None)
+        if old is not None and "subtitle_flag" not in stored:
+            parts = [x for x in str(old).lower().split(".") if x]
+            stored["subtitle_flag"] = next((x for x in parts if x in ("forced", "sdh")), "")
+        data.update(stored)
     return data
 
 

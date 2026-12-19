@@ -13,6 +13,7 @@ import time
 
 import httpx
 
+from .i18n import AppError
 from .subtitles import Jumpscare, parse_timecode
 
 BASE = "https://www.whenjumpscare.com"
@@ -24,7 +25,7 @@ SITEMAP_TTL = 6 * 3600
 PAGE_TTL = 3600
 
 
-class NotFound(Exception):
+class NotFound(AppError):
     pass
 
 
@@ -99,7 +100,7 @@ def fetch_movie(tmdb_id: int, force: bool = False) -> dict:
     with _client() as c:
         r = c.get(f"{BASE}/movie/{tmdb_id}")
     if r.status_code == 404:
-        raise NotFound(f"Kein Eintrag auf whenjumpscare.com für TMDB-ID {tmdb_id}")
+        raise NotFound("wjs.not_found", tmdb_id=tmdb_id)
     r.raise_for_status()
     data = parse_page(r.text)
     data["url"] = str(r.url)

@@ -5,6 +5,8 @@ import re
 
 import httpx
 
+from .i18n import AppError
+
 HEADERS = {
     "Accept": "application/json",
     "X-Plex-Product": "plex_scares",
@@ -12,14 +14,14 @@ HEADERS = {
 }
 
 
-class PlexError(Exception):
+class PlexError(AppError):
     pass
 
 
 class Plex:
     def __init__(self, url: str, token: str):
         if not url or not token:
-            raise PlexError("Plex-URL und Plex-Token müssen in den Einstellungen gesetzt sein.")
+            raise PlexError("plex.not_configured")
         self.url = url.rstrip("/")
         self.token = token
 
@@ -28,9 +30,9 @@ class Plex:
             r = httpx.get(self.url + path, params=params,
                           headers={**HEADERS, "X-Plex-Token": self.token}, timeout=30)
         except httpx.HTTPError as e:
-            raise PlexError(f"Plex nicht erreichbar: {e}") from e
+            raise PlexError("plex.unreachable", error=str(e)) from e
         if r.status_code == 401:
-            raise PlexError("Plex lehnt den Token ab (401).")
+            raise PlexError("plex.unauthorized")
         r.raise_for_status()
         return r.json().get("MediaContainer", {})
 
@@ -74,7 +76,7 @@ class Plex:
         mc = self._get(f"/library/metadata/{rating_key}", includeGuids=1)
         items = mc.get("Metadata", [])
         if not items:
-            raise PlexError("Film nicht gefunden")
+            raise PlexError("plex.movie_not_found")
         return self._movie(items[0])
 
     def image(self, path: str, width: int = 300, height: int = 450) -> tuple[bytes, str]:

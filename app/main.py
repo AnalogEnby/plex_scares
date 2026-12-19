@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config, jobs, whenjumpscare
+from .i18n import AppError, error_text, tr
 from .plex import Plex, PlexError
 from .sources import is_writable_dir
 from .subtitles import merge_srt
@@ -18,21 +19,25 @@ STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="plex_scares")
 
 
+def _lang() -> str:
+    return config.load().get("ui_language", "en")
+
+
 def _plex() -> Plex:
     s = config.load()
     try:
         return Plex(s["plex_url"], s["plex_token"])
     except PlexError as e:
-        raise HTTPException(400, str(e)) from e
+        raise HTTPException(400, e.text(_lang())) from e
 
 
 def _wrap(fn, *a, **kw):
     try:
         return fn(*a, **kw)
-    except PlexError as e:
-        raise HTTPException(502, str(e)) from e
+    except AppError as e:
+        raise HTTPException(502, e.text(_lang())) from e
     except httpx.HTTPError as e:
-        raise HTTPException(502, f"Verbindungsfehler: {e}") from e
+        raise HTTPException(502, tr(_lang(), "net.error", error=str(e))) from e
 
 
 @app.get("/api/settings")
@@ -48,15 +53,16 @@ def put_settings(body: dict):
 @app.post("/api/settings/test")
 def test_settings():
     s = config.load()
+    lang = s.get("ui_language", "en")
     result = {"plex": None, "whenjumpscare": None, "opensubtitles": None}
     try:
         secs = Plex(s["plex_url"], s["plex_token"]).movie_sections()
-        result["plex"] = {"ok": True, "msg": f"{len(secs)} Film-Bibliothek(en) gefunden"}
+        result["plex"] = {"ok": True, "msg": tr(lang, "plex.sections_found", n=len(secs))}
     except Exception as e:  # noqa: BLE001
-        result["plex"] = {"ok": False, "msg": str(e)}
+        result["plex"] = {"ok": False, "msg": error_text(e, lang)}
     try:
         n = len(whenjumpscare.available_ids(force=True))
-        result["whenjumpscare"] = {"ok": True, "msg": f"{n} Filme mit Jumpscare-Daten"}
+        result["whenjumpscare"] = {"ok": True, "msg": tr(lang, "wjs.available", n=n)}
     except Exception as e:  # noqa: BLE001
         result["whenjumpscare"] = {"ok": False, "msg": str(e)}
     if s.get("opensubtitles_api_key"):
@@ -65,11 +71,11 @@ def test_settings():
                           headers={"Api-Key": s["opensubtitles_api_key"], "User-Agent": "plex_scares v1.0"},
                           timeout=20)
             ok = r.status_code == 200
-            result["opensubtitles"] = {"ok": ok, "msg": "API-Key funktioniert" if ok else f"HTTP {r.status_code}"}
+            result["opensubtitles"] = {"ok": ok, "msg": tr(lang, "os.key_ok") if ok else f"HTTP {r.status_code}"}
         except Exception as e:  # noqa: BLE001
             result["opensubtitles"] = {"ok": False, "msg": str(e)}
     else:
-        result["opensubtitles"] = {"ok": False, "msg": "Kein API-Key eingetragen"}
+        result["opensubtitles"] = {"ok": False, "msg": tr(lang, "os.key_missing")}
     return result
 
 
@@ -95,6 +101,7 @@ def movies(key: str):
 @app.get("/api/movies/{rating_key}")
 def movie_detail(rating_key: str, tmdb: int | None = None):
     s = config.load()
+    lang = s.get("ui_language", "en")
     m = _wrap(_plex().movie, rating_key)
     tmdb_id = tmdb or m["tmdb_id"]
     m["jumpscare_data"] = None
@@ -103,11 +110,11 @@ def movie_detail(rating_key: str, tmdb: int | None = None):
         try:
             m["jumpscare_data"] = whenjumpscare.fetch_movie(int(tmdb_id))
         except whenjumpscare.NotFound as e:
-            m["jumpscare_error"] = str(e)
+            m["jumpscare_error"] = e.text(lang)
         except httpx.HTTPError as e:
-            m["jumpscare_error"] = f"whenjumpscare.com nicht erreichbar: {e}"
+            m["jumpscare_error"] = tr(lang, "wjs.unreachable", error=str(e))
     else:
-        m["jumpscare_error"] = "Plex liefert keine TMDB-ID für diesen Film."
+        m["jumpscare_error"] = tr(lang, "wjs.no_tmdb")
     if m["files"]:
         local = Path(config.map_path(m["files"][0], s))
         m["local_path"] = str(local)
@@ -136,18 +143,29 @@ class JobRequest(BaseModel):
     offset_seconds: float = 0.0
     tmdb_id: int | None = None
     warnings_only: bool = False
+    auto_offset: bool = False
 
 
 @app.post("/api/jobs")
 def create_job(req: JobRequest):
-    return jobs.start(req.rating_key, req.offset_seconds, req.tmdb_id, req.warnings_only)
+    return jobs.start(req.rating_key, req.offset_seconds, req.tmdb_id, req.warnings_only, req.auto_offset)
+
+
+class DetectRequest(BaseModel):
+    rating_key: str
+    tmdb_id: int | None = None
+
+
+@app.post("/api/detect-offset")
+def detect_offset(req: DetectRequest):
+    return jobs.start_detect(req.rating_key, req.tmdb_id)
 
 
 @app.get("/api/jobs/{job_id}")
 def job_status(job_id: str):
     j = jobs.get_job(job_id)
     if not j:
-        raise HTTPException(404, "Job nicht gefunden")
+        raise HTTPException(404, tr(_lang(), "job.not_found"))
     return j
 
 

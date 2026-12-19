@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,15 +11,15 @@
 <body>
   <div class="layout">
     <!-- Navigation rail (desktop) -->
-    <nav class="rail" aria-label="Hauptnavigation">
+    <nav class="rail" data-i18n-aria="nav.main">
       <div class="rail-logo"><img src="/static/icon.svg" alt="" width="40" height="40"></div>
       <button class="rail-item active" data-view="library">
         <span class="rail-indicator"><span class="ms">movie</span></span>
-        <span class="rail-label">Filme</span>
+        <span class="rail-label" data-i18n="nav.movies"></span>
       </button>
       <button class="rail-item" data-view="settings">
         <span class="rail-indicator"><span class="ms">settings</span></span>
-        <span class="rail-label">Einstellungen</span>
+        <span class="rail-label" data-i18n="nav.settings"></span>
       </button>
     </nav>
 
@@ -30,17 +30,17 @@
           <h1 class="headline-small">Plex Scares</h1>
           <label class="search">
             <span class="ms">search</span>
-            <input id="search" type="search" placeholder="Film suchen" autocomplete="off">
+            <input id="search" type="search" data-i18n-ph="lib.search" autocomplete="off">
           </label>
         </header>
 
         <div class="chip-row" id="library-chips" role="tablist"></div>
         <div class="chip-row filters">
           <button class="chip filter" id="filter-available" aria-pressed="false">
-            <span class="ms chip-check">check</span>Nur mit Jumpscare-Daten
+            <span class="ms chip-check">check</span><span data-i18n="lib.filter_available"></span>
           </button>
           <button class="chip filter" id="filter-todo" aria-pressed="false">
-            <span class="ms chip-check">check</span>Noch ohne Warnungen
+            <span class="ms chip-check">check</span><span data-i18n="lib.filter_todo"></span>
           </button>
           <span class="label-large count" id="movie-count"></span>
         </div>
@@ -51,81 +51,90 @@
 
       <!-- Settings view -->
       <section id="view-settings" class="view" hidden>
-        <header class="top-bar"><h1 class="headline-small">Einstellungen</h1></header>
+        <header class="top-bar"><h1 class="headline-small" data-i18n="set.title"></h1></header>
         <form id="settings-form" class="settings" autocomplete="off">
           <div class="card outlined">
+            <h2 class="title-medium"><span class="ms">language</span><span data-i18n="set.general"></span></h2>
+            <div class="field select"><select name="ui_language">
+              <option value="en">English</option>
+              <option value="de">Deutsch</option>
+            </select><label data-i18n="set.ui_language"></label></div>
+          </div>
+
+          <div class="card outlined">
             <h2 class="title-medium"><span class="ms">dns</span>Plex</h2>
-            <div class="field"><input name="plex_url" placeholder=" " required><label>Plex-URL</label></div>
-            <div class="field"><input name="plex_token" type="password" placeholder=" "><label>Plex-Token</label></div>
-            <div class="field"><textarea name="path_mappings" rows="2" placeholder=" "></textarea><label>Pfad-Zuordnung</label>
-              <p class="supporting">Eine Zeile pro Ordner: <code>Pfad in Plex=Pfad im Container</code>, z.&nbsp;B. <code>/data/movies=/movies</code>. Leer lassen, wenn beide gleich sind.</p></div>
+            <div class="field"><input name="plex_url" placeholder=" " required><label data-i18n="set.plex_url"></label></div>
+            <div class="field"><input name="plex_token" type="password" placeholder=" "><label data-i18n="set.plex_token"></label></div>
+            <div class="field"><textarea name="path_mappings" rows="2" placeholder=" "></textarea><label data-i18n="set.path_mappings"></label>
+              <p class="supporting" data-i18n-html="set.path_help"></p></div>
           </div>
 
           <div class="card outlined">
-            <h2 class="title-medium"><span class="ms">subtitles</span>Normale Untertitel</h2>
+            <h2 class="title-medium"><span class="ms">subtitles</span><span data-i18n="set.subs"></span></h2>
             <div class="row">
-              <div class="field"><input name="language" placeholder=" "><label>Sprache (ISO-Code)</label></div>
-              <div class="field"><input name="subtitle_sources" placeholder=" "><label>Quellen in Reihenfolge</label></div>
+              <div class="field"><input name="language" placeholder=" "><label data-i18n="set.language"></label></div>
+              <div class="field"><input name="subtitle_sources" placeholder=" "><label data-i18n="set.sources"></label></div>
             </div>
-            <p class="supporting">Quellen: <code>local</code> (Datei neben dem Film), <code>embedded</code> (Spur im Film), <code>opensubtitles</code>.</p>
-            <div class="field"><input name="opensubtitles_api_key" type="password" placeholder=" "><label>OpenSubtitles API-Key</label>
-              <p class="supporting">Kostenlos unter opensubtitles.com → Profil → API Consumers.</p></div>
+            <p class="supporting" data-i18n-html="set.sources_help"></p>
+            <div class="field"><input name="opensubtitles_api_key" type="password" placeholder=" "><label data-i18n="set.os_key"></label>
+              <p class="supporting" data-i18n="set.os_key_help"></p></div>
             <div class="row">
-              <div class="field"><input name="opensubtitles_username" placeholder=" "><label>OpenSubtitles Nutzername (optional)</label></div>
-              <div class="field"><input name="opensubtitles_password" type="password" placeholder=" "><label>Passwort (optional)</label></div>
+              <div class="field"><input name="opensubtitles_username" placeholder=" "><label data-i18n="set.os_user"></label></div>
+              <div class="field"><input name="opensubtitles_password" type="password" placeholder=" "><label data-i18n="set.os_pass"></label></div>
             </div>
           </div>
 
           <div class="card outlined">
-            <h2 class="title-medium"><span class="ms">warning</span>Jumpscare-Warnungen</h2>
+            <h2 class="title-medium"><span class="ms">warning</span><span data-i18n="set.warnings"></span></h2>
             <div class="row">
-              <div class="field"><input name="lead_seconds" type="number" min="1" max="30" placeholder=" "><label>Countdown (Sekunden)</label></div>
-              <div class="field"><input name="template" placeholder=" "><label>Text</label></div>
+              <div class="field"><input name="lead_seconds" type="number" min="1" max="30" placeholder=" "><label data-i18n="set.lead"></label></div>
+              <div class="field"><input name="template" placeholder=" "><label data-i18n="set.template"></label></div>
             </div>
-            <p class="supporting">Platzhalter: <code>{n}</code> Sekunden, <code>{SEVERITY}</code>/<code>{Severity}</code> MAJOR/MINOR, <code>{bar}</code> ●●●○○</p>
-            <label class="switch-row"><span>Farbverlauf im Countdown</span><input type="checkbox" name="gradient" class="switch"></label>
+            <p class="supporting" data-i18n-html="set.template_help"></p>
+            <label class="switch-row"><span data-i18n="set.gradient"></span><input type="checkbox" name="gradient" class="switch"></label>
             <div class="row" id="colors-gradient">
-              <label class="color-field"><input name="color_start" type="color"><span>Farbe am Anfang (5)</span></label>
-              <label class="color-field"><input name="color_end" type="color"><span>Farbe am Ende (1)</span></label>
+              <label class="color-field"><input name="color_start" type="color"><span data-i18n="set.color_start"></span></label>
+              <label class="color-field"><input name="color_end" type="color"><span data-i18n="set.color_end"></span></label>
             </div>
             <div class="row" id="colors-fixed">
-              <label class="color-field"><input name="color_major" type="color"><span>Farbe heftige Jumpscares</span></label>
-              <label class="color-field"><input name="color_minor" type="color"><span>Farbe leichte Jumpscares</span></label>
+              <label class="color-field"><input name="color_major" type="color"><span data-i18n="set.color_major"></span></label>
+              <label class="color-field"><input name="color_minor" type="color"><span data-i18n="set.color_minor"></span></label>
             </div>
-            <div class="field"><input name="dialog_alert_seconds" type="number" min="0" max="10" placeholder=" "><label>Normale Untertitel rot färben (Sekunden vorher)</label>
-              <p class="supporting">So viele Sekunden vor dem Jumpscare werden auch die normalen Untertitel in der Endfarbe angezeigt, danach wieder weiß. 0 schaltet das aus.</p></div>
-            <label class="switch-row"><span>Nur heftige Jumpscares warnen</span><input type="checkbox" name="major_only" class="switch"></label>
-            <label class="switch-row"><span>Warnungen oben im Bild anzeigen</span><input type="checkbox" name="position_top" class="switch"></label>
+            <div class="field"><input name="dialog_alert_seconds" type="number" min="0" max="10" placeholder=" "><label data-i18n="set.dialog_alert"></label>
+              <p class="supporting" data-i18n="set.dialog_alert_help"></p></div>
+            <label class="switch-row"><span data-i18n="set.major_only"></span><input type="checkbox" name="major_only" class="switch"></label>
+            <label class="switch-row"><span data-i18n="set.top"></span><input type="checkbox" name="position_top" class="switch"></label>
+            <label class="switch-row"><span><span data-i18n="set.auto_offset"></span><span class="supporting block" data-i18n="set.auto_offset_help"></span></span><input type="checkbox" name="auto_offset" class="switch"></label>
             <div class="preview" id="style-preview" aria-hidden="true">
               <div class="preview-warning"></div>
-              <div class="preview-dialog">I think there's something in the basement.</div>
+              <div class="preview-dialog" data-i18n="set.preview_dialog"></div>
             </div>
           </div>
 
           <div class="card outlined">
-            <h2 class="title-medium"><span class="ms">description</span>Ausgabe-Datei</h2>
+            <h2 class="title-medium"><span class="ms">description</span><span data-i18n="set.output"></span></h2>
             <div class="row">
               <div class="field select"><select name="output_format">
-                <option value="srt">SRT (läuft überall)</option>
-                <option value="ass">ASS (genaue Farben und Position)</option>
-              </select><label>Format</label></div>
-              <div class="field select"><select name="filename_suffix">
-                <option value=".en">.en → in Plex „English“</option>
-                <option value=".en.sdh">.en.sdh → in Plex „English SDH“</option>
-                <option value=".en.forced">.en.forced → in Plex „English (Forced)“, wird automatisch eingeschaltet</option>
-              </select><label>Dateiname-Endung</label></div>
+                <option value="ass" data-i18n="set.format_ass"></option>
+                <option value="srt" data-i18n="set.format_srt"></option>
+              </select><label data-i18n="set.format"></label></div>
+              <div class="field select"><select name="subtitle_flag">
+                <option value="forced" data-i18n="set.flag_forced"></option>
+                <option value="sdh" data-i18n="set.flag_sdh"></option>
+                <option value="" data-i18n="set.flag_none"></option>
+              </select><label data-i18n="set.flag"></label></div>
             </div>
             <div class="field select"><select name="merge_mode">
-              <option value="combined">Zusammengefasst (eine Zeile pro Moment, am kompatibelsten)</option>
-              <option value="separate">Getrennt (überlappende Untertitel)</option>
-            </select><label>Zusammenführen</label></div>
-            <p class="supporting">Beispiel: <code>Der Film (2020).mkv</code> → <code id="filename-example"></code>. Eine vorhandene Datei mit diesem Namen wird als <code>.orig</code> gesichert. Einen freien Namen für die Spur erlaubt Plex bei externen Untertiteln leider nicht; im Format ASS steht in Plex zusätzlich „ASS“ statt „SRT“ dabei.</p>
-            <label class="switch-row"><span>Plex nach dem Speichern aktualisieren</span><input type="checkbox" name="refresh_plex" class="switch"></label>
+              <option value="combined" data-i18n="set.merge_combined"></option>
+              <option value="separate" data-i18n="set.merge_separate"></option>
+            </select><label data-i18n="set.merge"></label></div>
+            <p class="supporting" data-i18n-html="set.output_help"></p>
+            <label class="switch-row"><span data-i18n="set.refresh"></span><input type="checkbox" name="refresh_plex" class="switch"></label>
           </div>
 
           <div class="actions">
-            <button type="button" class="btn tonal" id="test-btn"><span class="ms">network_check</span>Verbindungen testen</button>
-            <button type="submit" class="btn filled"><span class="ms">save</span>Speichern</button>
+            <button type="button" class="btn tonal" id="test-btn"><span class="ms">network_check</span><span data-i18n="set.test"></span></button>
+            <button type="submit" class="btn filled"><span class="ms">save</span><span data-i18n="set.save"></span></button>
           </div>
           <div id="test-results" class="test-results"></div>
           <p class="supporting" id="app-version"></p>
@@ -134,9 +143,9 @@
     </main>
 
     <!-- Navigation bar (mobile) -->
-    <nav class="navbar" aria-label="Hauptnavigation">
-      <button class="nav-item active" data-view="library"><span class="rail-indicator"><span class="ms">movie</span></span><span class="label-medium">Filme</span></button>
-      <button class="nav-item" data-view="settings"><span class="rail-indicator"><span class="ms">settings</span></span><span class="label-medium">Einstellungen</span></button>
+    <nav class="navbar" data-i18n-aria="nav.main">
+      <button class="nav-item active" data-view="library"><span class="rail-indicator"><span class="ms">movie</span></span><span class="label-medium" data-i18n="nav.movies"></span></button>
+      <button class="nav-item" data-view="settings"><span class="rail-indicator"><span class="ms">settings</span></span><span class="label-medium" data-i18n="nav.settings"></span></button>
     </nav>
   </div>
 
@@ -144,7 +153,7 @@
   <dialog id="detail" class="sheet">
     <div class="sheet-backdrop-art" id="detail-art"></div>
     <div class="sheet-inner">
-      <button class="icon-btn close" id="detail-close" aria-label="Schließen"><span class="ms">close</span></button>
+      <button class="icon-btn close" id="detail-close" data-i18n-aria="det.close"><span class="ms">close</span></button>
       <div class="detail-head">
         <img id="detail-poster" class="poster-lg" alt="">
         <div>
@@ -159,6 +168,7 @@
 
   <div id="snackbar" class="snackbar" role="status" aria-live="polite"></div>
 
+  <script src="/static/i18n.js"></script>
   <script src="/static/icons.js"></script>
   <script src="/static/app.js"></script>
 </body>
