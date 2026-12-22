@@ -11,8 +11,7 @@ Plex Scares is a small self-hosted web app. Pick a movie from your Plex library,
 press a button, and it writes a subtitle file next to the movie that counts down
 to every jumpscare:
 
-> **MAJOR JUMPSCARE IN 5** … 4 … 3 … 2 … **1**
-> (orange at 5, blood red at 1)
+<p align="center"><img src="docs/images/countdown.webp" width="720" alt="A scene from Night of the Living Dead with the subtitle MAJOR JUMPSCARE IN 5 counting down to 1, fading from orange to blood red"></p>
 
 Plex picks the file up automatically, so the warnings work in every Plex app:
 TV, phone, web.
@@ -41,6 +40,31 @@ TV, phone, web.
   Saved as `Movie.en.forced.ass` by default, so Plex labels it *English (Forced)* and turns it on
   automatically. An existing subtitle file with the same name is backed up and restored when you remove
   the warnings.
+
+## Screenshots
+
+**Your library.** A bolt marks movies with jumpscare data, a check mark those that already have warnings.
+
+<img src="docs/images/library.webp" alt="Library view with movie posters, search and filters">
+
+**One movie.** See when it gets scary without spoilers, adjust the offset and create the subtitles.
+
+<img src="docs/images/movie.webp" alt="Movie dialog with a jumpscare timeline, offset field and the buttons Jumpscare warnings and Warnings + subtitles">
+
+<details>
+<summary><b>More: warning style and phone view</b></summary>
+
+Text, length and colours of the countdown, with a live preview:
+
+<img src="docs/images/settings.webp" width="720" alt="Settings for the jumpscare warnings with a live preview">
+
+On the phone, in the light theme:
+
+<img src="docs/images/phone-library.webp" width="320" alt="Library view on a phone"> <img src="docs/images/phone-movie.webp" width="320" alt="Movie dialog on a phone">
+
+</details>
+
+<sub>Screenshots show a demo library with placeholder posters. Film scene: *Night of the Living Dead* (1968), public domain.</sub>
 
 ## Quick start
 
