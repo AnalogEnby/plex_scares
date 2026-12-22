@@ -33,7 +33,7 @@ TV, phone, web.
     Regular subtitles come from a file next to the movie, a text track inside the movie,
     or [OpenSubtitles.com](https://www.opensubtitles.com).
 - **Automatic offset detection.** Digital releases often run a few seconds off. Plex Scares listens
-  to the movie's audio track for sudden loudness jumps and lines them up with the known jumpscare
+  to the movie's audio track for sudden, unusually striking sounds and lines them up with the known jumpscare
   times, so you don't have to get scared once to find the right offset.
 - **Subtitle language** of your choice (25 languages): one fixed language for all movies, or pick it
   per movie.
@@ -131,7 +131,9 @@ All settings can be changed in the web UI. Environment variables set the default
 - **Track names:** Plex doesn't allow a custom name for external subtitles, only the language plus
   *forced* or *SDH*. That's why the default is *forced*: easy to spot and switched on automatically.
 - **Offset detection** works best for movies whose scares come with a loud sting, which is most
-  of them. The result shows how sure it is. If it isn't sure, your manual offset is kept.
+  of them. The result shows how sure it is. If it isn't sure, your manual offset is kept and
+  you can pick from the best matches. If you roughly know the offset, enter it first: the detection
+  then favours values close to it. Surround audio (5.1) gives the best results.
 - **whenjumpscare.com** has no official API. Plex Scares reads the public movie pages (the same data
   the site's own "Download .SRT" button uses) and caches them. Please be kind to it, consider
   [supporting the site](https://ko-fi.com/whenjumpscare), and add missing jumpscares there.

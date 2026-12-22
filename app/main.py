@@ -7,7 +7,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import config, jobs, scaredata, wheresthejump, whenjumpscare
 from .i18n import AppError, error_text, tr
@@ -159,22 +159,24 @@ class JobRequest(BaseModel):
     warnings_only: bool = False
     auto_offset: bool = False
     language: str | None = None
+    hint_seconds: float | None = Field(None, ge=-3600, le=3600)  # rough offset typed in by the user
 
 
 @app.post("/api/jobs")
 def create_job(req: JobRequest):
     return jobs.start(req.rating_key, req.offset_seconds, req.tmdb_id, req.warnings_only, req.auto_offset,
-                      req.language)
+                      req.language, req.hint_seconds)
 
 
 class DetectRequest(BaseModel):
     rating_key: str
     tmdb_id: int | None = None
+    hint_seconds: float | None = Field(None, ge=-3600, le=3600)
 
 
 @app.post("/api/detect-offset")
 def detect_offset(req: DetectRequest):
-    return jobs.start_detect(req.rating_key, req.tmdb_id)
+    return jobs.start_detect(req.rating_key, req.tmdb_id, req.hint_seconds)
 
 
 @app.get("/api/jobs/{job_id}")
