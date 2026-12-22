@@ -88,16 +88,17 @@ def _new_job(kind: str, rating_key: str) -> dict:
 
 
 def start(rating_key: str, offset: float = 0.0, tmdb_override: int | None = None,
-          warnings_only: bool = False, auto_offset: bool = False, language: str | None = None) -> dict:
+          warnings_only: bool = False, auto_offset: bool = False, language: str | None = None,
+          hint: float | None = None) -> dict:
     job = _new_job("create", rating_key)
-    threading.Thread(target=_run, args=(job, offset, tmdb_override, warnings_only, auto_offset, language),
+    threading.Thread(target=_run, args=(job, offset, tmdb_override, warnings_only, auto_offset, language, hint),
                      daemon=True).start()
     return job
 
 
-def start_detect(rating_key: str, tmdb_override: int | None = None) -> dict:
+def start_detect(rating_key: str, tmdb_override: int | None = None, hint: float | None = None) -> dict:
     job = _new_job("detect", rating_key)
-    threading.Thread(target=_run_detect, args=(job, tmdb_override), daemon=True).start()
+    threading.Thread(target=_run_detect, args=(job, tmdb_override, hint), daemon=True).start()
     return job
 
 
@@ -127,13 +128,15 @@ def _prepare(job: dict, settings: dict, tmdb_override: int | None, log, need_wri
     return plex, movie, video, scares
 
 
-def _detect(video: Path, scares, settings: dict, log) -> dict:
+def _detect(video: Path, scares, settings: dict, log, hint: float | None = None) -> dict:
     lang = settings.get("ui_language", "en")
     log("off.start")
-    r = offset_mod.detect(video, scares)
+    r = offset_mod.detect(video, scares, hint=hint)
     log("off.result", offset=f"{r.offset:+.1f}", confidence=tr(lang, f"conf.{r.confidence}"),
         matched=r.matched, total=r.total)
-    return {"offset": r.offset, "confidence": r.confidence, "matched": r.matched, "total": r.total}
+    return {"offset": r.offset, "confidence": r.confidence, "matched": r.matched, "total": r.total,
+            "candidates": [{"offset": c.offset, "probability": c.probability, "matched": c.matched}
+                           for c in r.candidates]}
 
 
 def _fail(job: dict, e: Exception, lang: str, log) -> None:
@@ -144,20 +147,20 @@ def _fail(job: dict, e: Exception, lang: str, log) -> None:
         traceback.print_exc()
 
 
-def _run_detect(job: dict, tmdb_override: int | None) -> None:
+def _run_detect(job: dict, tmdb_override: int | None, hint: float | None = None) -> None:
     settings = config.load()
     lang = settings.get("ui_language", "en")
     log = _logger(job, lang)
     try:
         _, _, video, scares = _prepare(job, settings, tmdb_override, log, need_write=False)
-        job["result"] = _detect(video, scares, settings, log)
+        job["result"] = _detect(video, scares, settings, log, hint)
         job["status"] = "done"
     except Exception as e:  # noqa: BLE001
         _fail(job, e, lang, log)
 
 
 def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: bool, auto_offset: bool,
-         language: str | None = None) -> None:
+         language: str | None = None, hint: float | None = None) -> None:
     settings = config.load()
     if language:
         settings = {**settings, "language": language.strip().lower()}
@@ -169,7 +172,7 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
         detected = None
         if auto_offset:
             try:
-                detected = _detect(video, scares, settings, log)
+                detected = _detect(video, scares, settings, log, hint)
                 if detected["confidence"] in ("high", "medium"):
                     offset = detected["offset"]
                     log("off.used", offset=f"{offset:+.1f}")

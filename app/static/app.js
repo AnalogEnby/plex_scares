@@ -205,6 +205,7 @@ function renderDetail(m, tmdbOverride) {
   });
   $("#go-warnings")?.addEventListener("click", () => runJob(m, true));
   $("#go-both")?.addEventListener("click", () => runJob(m, false));
+  $("#opt-offset").addEventListener("input", (e) => { e.target.dataset.typed = "1"; });
   $("#detect")?.addEventListener("click", () => detectOffset(m));
   $("#opt-lang")?.addEventListener("change", (e) => {
     const p = $("#out-path");
@@ -231,6 +232,25 @@ async function pollJob(job, onLog) {
   return job;
 }
 
+// Only a value the user typed counts as a hint, not one left over from an earlier detection.
+function offsetHint() {
+  const el = $("#opt-offset");
+  const v = parseFloat(el.value);
+  return el.dataset.typed && Number.isFinite(v) ? v : null;
+}
+
+function setOffset(v) {
+  const el = $("#opt-offset");
+  el.value = v;
+  delete el.dataset.typed;
+}
+
+function candidateChips(d) {
+  if (d.confidence === "high" || !d.candidates?.length) return "";
+  return `<p class="supporting" style="margin:12px 0 4px">${esc(t("det.candidates"))}</p><div class="chip-row">${d.candidates.map((c) =>
+    `<button class="chip" type="button" data-offset="${c.offset}" aria-pressed="false">${esc(fmtOffset(c.offset))} s · ${Math.round(c.probability * 100)} %</button>`).join("")}</div>`;
+}
+
 function detectedText(d) {
   let s = t("det.detected", { offset: fmtOffset(d.offset), confidence: t(`conf.${d.confidence}`), matched: d.matched, total: d.total });
   if (d.confidence === "low") s += " " + t("det.detect_unsure");
@@ -244,12 +264,17 @@ async function detectOffset(m) {
   const out = $("#detect-out");
   out.innerHTML = `<div class="progress slim"><div class="linear"></div><p class="body-medium muted"></p></div>`;
   try {
-    let job = await api("/api/detect-offset", { method: "POST", body: JSON.stringify({ rating_key: String(m.rating_key), tmdb_id: parseInt($("#opt-tmdb").value, 10) || null }) });
+    let job = await api("/api/detect-offset", { method: "POST", body: JSON.stringify({ rating_key: String(m.rating_key), tmdb_id: parseInt($("#opt-tmdb").value, 10) || null, hint_seconds: offsetHint() }) });
     job = await pollJob(job, (j) => { const p = out.querySelector("p"); if (p && j.log.length) p.textContent = j.log.at(-1).msg; });
     if (job.status !== "done") throw new Error(job.error);
     const d = job.result;
-    if (d.confidence !== "low") $("#opt-offset").value = d.offset;
-    out.innerHTML = `<div class="result ${d.confidence === "low" ? "err" : "ok"}"><span class="ms">graphic_eq</span><div>${esc(detectedText(d))}</div></div>`;
+    if (d.confidence !== "low") setOffset(d.offset);
+    out.innerHTML = `<div class="result ${d.confidence === "low" ? "err" : "ok"}"><span class="ms">graphic_eq</span><div>${esc(detectedText(d))}</div></div>${candidateChips(d)}`;
+    out.querySelectorAll(".chip").forEach((chip) => chip.addEventListener("click", () => {
+      setOffset(chip.dataset.offset);
+      $("#opt-auto").checked = false; // the user decided, don't detect again while creating
+      out.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c === chip)));
+    }));
   } catch (e) {
     out.innerHTML = `<div class="result err"><span class="ms">error</span><div>${esc(e.message)}</div></div>`;
   }
@@ -269,6 +294,7 @@ async function runJob(m, warningsOnly) {
     warnings_only: warningsOnly,
     auto_offset: $("#opt-auto").checked,
     language: $("#opt-lang")?.value || null,
+    hint_seconds: offsetHint(),
   };
   let job;
   try {
@@ -286,7 +312,7 @@ async function runJob(m, warningsOnly) {
   if (job.status === "done") {
     bar.classList.add("done");
     const r = job.result;
-    if (r.detected && r.detected.confidence !== "low") $("#opt-offset").value = r.offset;
+    if (r.detected && r.detected.confidence !== "low") setOffset(r.offset);
     box.querySelector(".out").innerHTML = `<div class="result ok"><span class="ms">task_alt</span><div><strong>${esc(t("det.done"))}</strong> ${esc(t("det.done_text", { n: r.jumpscares }))}
       ${r.offset ? esc(t("det.done_offset", { offset: fmtOffset(r.offset) })) : ""}<br><code>${esc(r.path)}</code></div></div>`;
     snack(t("det.snack_done", { title: m.title }));
