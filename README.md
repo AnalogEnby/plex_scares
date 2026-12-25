@@ -2,25 +2,26 @@
 
 <h1 align="center">Plex Scares</h1>
 
-<p align="center"><b>Jumpscare countdown subtitles for Plex.</b><br>
+<p align="center"><b>Jumpscare countdown subtitles for Plex and Jellyfin.</b><br>
 Know a scare is coming without spoiling the movie.</p>
 
 ---
 
-Plex Scares is a small self-hosted web app. Pick a movie from your Plex library,
+Plex Scares is a small self-hosted web app. Pick a movie from your Plex or Jellyfin library,
 press a button, and it writes a subtitle file next to the movie that counts down
 to every jumpscare:
 
 <p align="center"><img src="docs/images/countdown.webp" width="720" alt="A scene from Night of the Living Dead with the subtitle MAJOR JUMPSCARE IN 5 counting down to 1, fading from orange to blood red"></p>
 
-Plex picks the file up automatically, so the warnings work in every Plex app:
+Your media server picks the file up automatically, so the warnings work in every Plex and Jellyfin app:
 TV, phone, web.
 
 ## Features
 
+- **Plex or Jellyfin**, switchable in the settings. Sign in to Jellyfin with Quick Connect or your password.
 - **One click per movie** in a Material 3 web UI (light and dark, English and German).
 - **Jumpscare times from [whenjumpscare.com](https://www.whenjumpscare.com)**, the community
-  database of jumpscare timestamps. Movies are matched through the TMDB ID that Plex already knows,
+  database of jumpscare timestamps. Movies are matched through the TMDB ID that your media server already knows,
   and the library view shows which of your movies have data. Movies that aren't there are looked up
   on [wheresthejump.com](https://wheresthejump.com) as a fallback (matched by title and year, verified
   through the IMDb ID). The generated subtitles look exactly the same, whichever source the times come from.
@@ -78,9 +79,11 @@ Images for `linux/amd64` and `linux/arm64` are published to the GitHub Container
 
 1. Take [`docker-compose.yml`](docker-compose.yml) and [`.env.example`](.env.example)
    (rename it to `.env`), or paste both into Arcane, Portainer, Dockge or similar.
-2. Fill in at least `PLEX_TOKEN`, `MOVIES_PATH` and `PUID`/`PGID`.
+2. Fill in at least `MOVIES_PATH` and `PUID`/`PGID`, plus `PLEX_TOKEN` for Plex or
+   `MEDIA_SERVER=jellyfin` for Jellyfin.
 3. `docker compose up -d`, then open `http://<your-server>:8765`.
-4. Go to **Settings → Test connections**.
+4. For Jellyfin: sign in under **Settings → Media server**.
+5. Go to **Settings → Test connections**.
 
 Everything can also be changed in the web UI later. Settings are stored in `/config/settings.json`.
 
@@ -89,12 +92,12 @@ Everything can also be changed in the web UI later. Settings are stored in `/con
 Plex Scares writes the subtitle file next to the movie, so it needs **write access** to your
 movie folders.
 
-The easiest setup: mount your movie folders at the **same paths** your Plex container uses.
+The easiest setup: mount your movie folders at the **same paths** your Plex or Jellyfin container uses.
 If Plex has `- /mnt/media/movies:/movies`, give Plex Scares exactly the same line. Then no path
 mapping is needed, and any number of folders works.
 
 If the paths differ, add one line per folder under **Settings → Path mapping**
-(or `PATH_MAPPINGS`): `<path as Plex sees it>=<path in this container>`, for example
+(or `PATH_MAPPINGS`): `<path as Plex/Jellyfin sees it>=<path in this container>`, for example
 `/data/movies=/movies`. Windows paths work too (`D:\Movies=/movies`).
 
 `PUID`/`PGID` should be the user and group that own your movie folders (`id -u` and `id -g`
@@ -107,6 +110,23 @@ on the host). The container drops to that user, so the new files belong to it.
 - Plex elsewhere: `http://<ip>:32400`.
 - Token: in Plex Web open any movie, **⋯ → Get Info → View XML**. The URL ends in
   `X-Plex-Token=…`. See [Plex's guide](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/).
+
+### Jellyfin
+
+Under **Settings → Media server** pick *Jellyfin*, enter the URL and sign in:
+
+- **Quick Connect:** you get a code and confirm it in a Jellyfin app where you are already signed in
+  (profile picture → Quick Connect).
+- **Username and password:** only used to sign in. Plex Scares stores the access token, not the password.
+- Or set `JELLYFIN_API_KEY` (Jellyfin Dashboard → API Keys) and skip the sign-in.
+
+URL on the same host: `http://host.docker.internal:8096`. With an admin account or an API key new
+subtitles show up right away. With a normal account Jellyfin looks at the folder after about a minute.
+Tested with Jellyfin 12.4.
+
+Jellyfin may have the movies mounted read-only, only Plex Scares needs write access. If Plex and Jellyfin
+share the same movie files, both can use the created subtitles. The other server finds them
+on its next library scan.
 
 ### OpenSubtitles (optional)
 
@@ -121,9 +141,12 @@ All settings can be changed in the web UI. Environment variables set the default
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `MEDIA_SERVER` | `plex` | `plex` or `jellyfin` |
+| `JELLYFIN_URL` | `http://host.docker.internal:8096` | your Jellyfin server |
+| `JELLYFIN_API_KEY` | | optional, instead of signing in through the web UI |
 | `PLEX_URL` | `http://plex:32400` | your Plex server |
 | `PLEX_TOKEN` | | Plex token |
-| `PATH_MAPPINGS` | | `plex-path=container-path`, several separated by newlines or `;` |
+| `PATH_MAPPINGS` | | `server-path=container-path`, several separated by newlines or `;` |
 | `UI_LANGUAGE` | `en` | `en` or `de` |
 | `OPENSUBTITLES_API_KEY` | | API key from opensubtitles.com |
 | `OPENSUBTITLES_USERNAME` / `_PASSWORD` | | optional, for more downloads |
@@ -132,7 +155,7 @@ All settings can be changed in the web UI. Environment variables set the default
 | `LANGUAGE_MODE` | `fixed` | `fixed` (always `SUBTITLE_LANGUAGE`) or `per_movie` (choose in each movie's dialog) |
 | `JUMPSCARE_SOURCES` | `whenjumpscare,wheresthejump` | where jumpscare times come from, in order |
 | `OUTPUT_FORMAT` | `ass` | `ass` or `srt` |
-| `SUBTITLE_FLAG` | `forced` | `forced`, `sdh` or empty; part of the file name and the track name in Plex |
+| `SUBTITLE_FLAG` | `forced` | `forced`, `sdh` or empty; part of the file name and the track name |
 | `LEAD_SECONDS` | `5` | length of the countdown |
 | `WARNING_TEMPLATE` | `{SEVERITY} JUMPSCARE IN {n}` | text; placeholders `{n}`, `{SEVERITY}`, `{Severity}`, `{severity}`, `{bar}` |
 | `GRADIENT` | `true` | countdown colour goes from `COLOR_START` to `COLOR_END` |
@@ -143,7 +166,7 @@ All settings can be changed in the web UI. Environment variables set the default
 | `POSITION_TOP` | `false` | warnings at the top, dialogue stays at the bottom |
 | `AUTO_OFFSET` | `true` | detect the offset from the audio when creating |
 | `MERGE_MODE` | `combined` | SRT only: `combined` (no overlapping cues) or `separate` |
-| `REFRESH_PLEX` | `true` | ask Plex to refresh the movie after saving |
+| `REFRESH_PLEX` | `true` | ask Plex or Jellyfin to refresh the movie after saving |
 | `PUID` / `PGID` | `1000` | user/group the app runs as |
 
 ## Good to know
@@ -189,7 +212,7 @@ Needs `ffmpeg` on the PATH for embedded subtitles and offset detection.
 - Icons: [Material Symbols](https://fonts.google.com/icons) (Apache License 2.0).
 - Font: [Roboto Flex](https://github.com/googlefonts/roboto-flex) (SIL Open Font License 1.1, see `app/static/roboto-flex-LICENSE.txt`).
 
-Plex Scares is not affiliated with Plex, whenjumpscare.com, Where's the Jump? or OpenSubtitles.
+Plex Scares is not affiliated with Plex, Jellyfin, whenjumpscare.com, Where's the Jump? or OpenSubtitles.
 
 ## License
 

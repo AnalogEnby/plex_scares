@@ -306,3 +306,11 @@ details[open] summary .ms { transform: rotate(180deg); }
 .progress.slim .linear { margin-bottom: 8px; }
 .cta-help { margin: 8px 0 0; }
 #detect-out .result { margin-top: 8px; }
+
+/* Jellyfin sign-in */
+#jf-account { margin: 12px 0 20px; }
+.jf-or { margin: 24px 0 12px; }
+.result.account { align-items: center; margin-top: 0; }
+.result.account > div { flex: 1; }
+.result.account .btn { color: inherit; height: 32px; }
+.quick-code { font-size: 45px; line-height: 52px; letter-spacing: .15em; margin: 12px 0; color: var(--md-sys-color-primary); font-variant-numeric: tabular-nums; }

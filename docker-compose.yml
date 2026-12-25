@@ -7,7 +7,7 @@ services:
     restart: unless-stopped
     ports:
       - "${PLEX_SCARES_PORT:-8765}:8765"
-    # Lets the container reach a Plex server that runs on the same host
+    # Lets the container reach a Plex or Jellyfin server that runs on the same host
     # (e.g. Plex with network_mode: host) as http://host.docker.internal:32400
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -18,13 +18,17 @@ services:
       TZ: ${TZ:-UTC}
       PLEX_URL: ${PLEX_URL:-http://host.docker.internal:32400}
       PLEX_TOKEN: ${PLEX_TOKEN:-}
-      # Only needed if Plex sees your movies under a different path than this container
+      # plex or jellyfin, can also be switched in the web UI (sign in to Jellyfin there)
+      MEDIA_SERVER: ${MEDIA_SERVER:-}
+      JELLYFIN_URL: ${JELLYFIN_URL:-http://host.docker.internal:8096}
+      JELLYFIN_API_KEY: ${JELLYFIN_API_KEY:-}
+      # Only needed if Plex/Jellyfin sees your movies under a different path than this container
       PATH_MAPPINGS: ${PATH_MAPPINGS:-}
       OPENSUBTITLES_API_KEY: ${OPENSUBTITLES_API_KEY:-}
       OPENSUBTITLES_USERNAME: ${OPENSUBTITLES_USERNAME:-}
       OPENSUBTITLES_PASSWORD: ${OPENSUBTITLES_PASSWORD:-}
     volumes:
       - ${CONFIG_PATH:-./config}:/config
-      # Tip: mount your movie folders at the SAME paths your Plex container uses,
+      # Tip: mount your movie folders at the SAME paths your Plex/Jellyfin container uses,
       # then no path mapping is needed. Add more lines for more folders.
       - ${MOVIES_PATH:?Set MOVIES_PATH to your movie folder}:/movies

@@ -62,9 +62,20 @@
           </div>
 
           <div class="card outlined">
-            <h2 class="title-medium"><span class="ms">dns</span>Plex</h2>
-            <div class="field"><input name="plex_url" placeholder=" " required><label data-i18n="set.plex_url"></label></div>
+            <h2 class="title-medium"><span class="ms">dns</span><span data-i18n="set.server"></span></h2>
+            <div class="field select"><select name="media_server">
+              <option value="plex">Plex</option>
+              <option value="jellyfin">Jellyfin</option>
+            </select><label data-i18n="set.server"></label></div>
+            <div id="server-plex">
+            <div class="field"><input name="plex_url" placeholder=" "><label data-i18n="set.plex_url"></label></div>
             <div class="field"><input name="plex_token" type="password" placeholder=" "><label data-i18n="set.plex_token"></label></div>
+            </div>
+            <div id="server-jellyfin" hidden>
+              <div class="field"><input name="jellyfin_url" placeholder=" "><label data-i18n="jf.url"></label>
+                <p class="supporting" data-i18n="jf.url_help"></p></div>
+              <div id="jf-account"></div>
+            </div>
             <div class="field"><textarea name="path_mappings" rows="2" placeholder=" "></textarea><label data-i18n="set.path_mappings"></label>
               <p class="supporting" data-i18n-html="set.path_help"></p></div>
           </div>

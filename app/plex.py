@@ -19,6 +19,8 @@ class PlexError(AppError):
 
 
 class Plex:
+    name = "Plex"
+
     def __init__(self, url: str, token: str):
         if not url or not token:
             raise PlexError("plex.not_configured")
@@ -30,7 +32,7 @@ class Plex:
             r = httpx.get(self.url + path, params=params,
                           headers={**HEADERS, "X-Plex-Token": self.token}, timeout=30)
         except httpx.HTTPError as e:
-            raise PlexError("plex.unreachable", error=str(e)) from e
+            raise PlexError("server.unreachable", server="Plex", error=str(e)) from e
         if r.status_code == 401:
             raise PlexError("plex.unauthorized")
         r.raise_for_status()
@@ -76,8 +78,12 @@ class Plex:
         mc = self._get(f"/library/metadata/{rating_key}", includeGuids=1)
         items = mc.get("Metadata", [])
         if not items:
-            raise PlexError("plex.movie_not_found")
+            raise PlexError("server.movie_not_found")
         return self._movie(items[0])
+
+    @staticmethod
+    def valid_image(path: str) -> bool:
+        return path.startswith("/library/")
 
     def image(self, path: str, width: int = 300, height: int = 450) -> tuple[bytes, str]:
         r = httpx.get(self.url + "/photo/:/transcode",
