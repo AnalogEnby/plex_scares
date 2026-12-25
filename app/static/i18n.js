@@ -5,12 +5,17 @@ const I18N = {
     "nav.main": "Main navigation", "nav.movies": "Movies", "nav.settings": "Settings",
     "lib.search": "Search movies", "lib.filter_available": "Only with jumpscare data", "lib.filter_todo": "No warnings yet",
     "lib.count_one": "{n} movie", "lib.count": "{n} movies",
-    "lib.no_plex": "Can't connect to Plex", "lib.open_settings": "Open settings",
+    "lib.no_plex": "Can't connect to {server}", "lib.open_settings": "Open settings",
     "lib.no_library": "No movie library found", "lib.none": "No movies found",
     "flag.done": "Warning subtitles created", "flag.ok": "Jumpscare data available",
     "set.title": "Settings", "set.general": "General", "set.ui_language": "Language",
+    "set.server": "Media server", "jf.url": "Jellyfin URL", "jf.url_help": "Address of your Jellyfin server, as this container reaches it.",
+    "jf.signed_in": "Signed in as {user}", "jf.api_key": "Connected with an API key", "jf.sign_out": "Sign out", "jf.signed_out": "Signed out of Jellyfin",
+    "jf.quick": "Sign in with Quick Connect", "jf.quick_help": "No password needed: you confirm a code in a Jellyfin app where you are already signed in.",
+    "jf.or": "Or with username and password", "jf.user": "Username", "jf.password": "Password", "jf.password_help": "Only used to sign in, never stored.", "jf.sign_in": "Sign in",
+    "jf.code": "Enter this code in Jellyfin under your profile picture → Quick Connect:", "jf.waiting": "Waiting for your confirmation …", "jf.cancel": "Cancel",
     "set.plex_url": "Plex URL", "set.plex_token": "Plex token", "set.path_mappings": "Path mapping",
-    "set.path_help": "One line per folder: <code>path in Plex=path in this container</code>, e.g. <code>/data/movies=/movies</code>. Leave empty if both are the same.",
+    "set.path_help": "One line per folder: <code>path in {server}=path in this container</code>, e.g. <code>/data/movies=/movies</code>. Leave empty if both are the same.",
     "set.subs": "Regular subtitles", "set.language": "Subtitle language",
     "set.lang_mode": "Language per movie", "set.lang_fixed": "Same language for all movies", "set.lang_per_movie": "Choose for each movie",
     "det.language": "Subtitle language", "set.sources": "Sources in order",
@@ -29,20 +34,22 @@ const I18N = {
     "set.preview_dialog": "I think there's something in the basement.",
     "set.output": "Output file", "set.format": "Format",
     "set.format_srt": "SRT (works everywhere, fewer styles)", "set.format_ass": "ASS (exact colours and position)",
-    "set.flag": "Track type in Plex",
+    "set.flag": "Track type",
     "set.flag_forced": "Forced: “English (Forced)”, switched on automatically",
-    "set.flag_sdh": "SDH: “English SDH”", "set.flag_none": "Normal: “English”",
+    "set.flag_forced@jellyfin": "Forced: “English - Forced”, can be switched on automatically",
+    "set.flag_sdh": "SDH: “English SDH”", "set.flag_sdh@jellyfin": "SDH: “English - Hearing Impaired”", "set.flag_none": "Normal: “English”",
     "set.merge": "Merging", "set.merge_combined": "Combined (one cue at a time, most compatible)", "set.merge_separate": "Separate (overlapping cues)",
     "set.output_help": "Example: <code>The Movie (2020).mkv</code> → <code id=\"filename-example\"></code>. An existing file with that name is backed up as <code>.orig</code>. Plex doesn't allow a custom name for external subtitles, so the track type above is the way to spot it.",
-    "set.refresh": "Refresh Plex after saving",
+    "set.output_help@jellyfin": "Example: <code>The Movie (2020).mkv</code> → <code id=\"filename-example\"></code>. An existing file with that name is backed up as <code>.orig</code>. The track type above is part of the track name in Jellyfin. Whether forced tracks are switched on automatically depends on your Jellyfin profile (Settings → Subtitles).",
+    "set.refresh": "Refresh {server} after saving",
     "set.test": "Test connections", "set.save": "Save", "set.saved": "Settings saved",
-    "test.plex": "Plex", "test.wjs": "whenjumpscare.com", "test.os": "OpenSubtitles",
+    "test.wjs": "whenjumpscare.com", "test.os": "OpenSubtitles",
     "det.close": "Close", "det.loading": "Loading jumpscare data …",
     "det.major": "{n} major", "det.minor": "{n} minor", "det.created": "Created",
-    "det.no_data": "If Plex matched the wrong movie, you can enter the TMDB ID from whenjumpscare.com yourself.",
+    "det.no_data": "If {server} matched the wrong movie, you can enter the TMDB ID from whenjumpscare.com yourself.",
     "det.when": "When it hits", "det.show_all": "Show all timestamps (spoilers!)", "det.sev_major": "MAJOR", "det.sev_minor": "minor",
     "det.offset": "Offset (seconds)", "det.offset_help": "Positive if your version runs later. If you roughly know it, enter it before detecting.",
-    "det.tmdb": "TMDB ID", "det.tmdb_help": "Only change this if Plex matched the wrong movie.",
+    "det.tmdb": "TMDB ID", "det.tmdb_help": "Only change this if {server} matched the wrong movie.",
     "det.detect": "Detect", "det.detecting": "Listening …",
     "det.auto": "Detect offset automatically while creating",
     "det.folder": "The movie folder isn't writable inside the container:", "det.folder_help": "Check the volume and the path mapping in the settings.",
@@ -64,12 +71,17 @@ const I18N = {
     "nav.main": "Hauptnavigation", "nav.movies": "Filme", "nav.settings": "Einstellungen",
     "lib.search": "Film suchen", "lib.filter_available": "Nur mit Jumpscare-Daten", "lib.filter_todo": "Noch ohne Warnungen",
     "lib.count_one": "{n} Film", "lib.count": "{n} Filme",
-    "lib.no_plex": "Keine Verbindung zu Plex", "lib.open_settings": "Einstellungen öffnen",
+    "lib.no_plex": "Keine Verbindung zu {server}", "lib.open_settings": "Einstellungen öffnen",
     "lib.no_library": "Keine Film-Bibliothek gefunden", "lib.none": "Keine Filme gefunden",
     "flag.done": "Warnungs-Untertitel erstellt", "flag.ok": "Jumpscare-Daten verfügbar",
     "set.title": "Einstellungen", "set.general": "Allgemein", "set.ui_language": "Sprache",
+    "set.server": "Medienserver", "jf.url": "Jellyfin-URL", "jf.url_help": "Adresse deines Jellyfin-Servers, so wie dieser Container ihn erreicht.",
+    "jf.signed_in": "Angemeldet als {user}", "jf.api_key": "Mit API-Key verbunden", "jf.sign_out": "Abmelden", "jf.signed_out": "Von Jellyfin abgemeldet",
+    "jf.quick": "Mit Quick Connect anmelden", "jf.quick_help": "Ohne Passwort: Du bestätigst einen Code in einer Jellyfin-App, in der du schon angemeldet bist.",
+    "jf.or": "Oder mit Nutzername und Passwort", "jf.user": "Nutzername", "jf.password": "Passwort", "jf.password_help": "Wird nur zum Anmelden benutzt und nie gespeichert.", "jf.sign_in": "Anmelden",
+    "jf.code": "Gib diesen Code in Jellyfin unter deinem Profilbild → Quick Connect ein:", "jf.waiting": "Warte auf deine Bestätigung …", "jf.cancel": "Abbrechen",
     "set.plex_url": "Plex-URL", "set.plex_token": "Plex-Token", "set.path_mappings": "Pfad-Zuordnung",
-    "set.path_help": "Eine Zeile pro Ordner: <code>Pfad in Plex=Pfad im Container</code>, z.&nbsp;B. <code>/data/movies=/movies</code>. Leer lassen, wenn beide gleich sind.",
+    "set.path_help": "Eine Zeile pro Ordner: <code>Pfad in {server}=Pfad im Container</code>, z.&nbsp;B. <code>/data/movies=/movies</code>. Leer lassen, wenn beide gleich sind.",
     "set.subs": "Normale Untertitel", "set.language": "Untertitel-Sprache",
     "set.lang_mode": "Sprache pro Film", "set.lang_fixed": "Eine Sprache für alle Filme", "set.lang_per_movie": "Für jeden Film wählen",
     "det.language": "Untertitel-Sprache", "set.sources": "Quellen in Reihenfolge",
@@ -88,20 +100,22 @@ const I18N = {
     "set.preview_dialog": "I think there's something in the basement.",
     "set.output": "Ausgabe-Datei", "set.format": "Format",
     "set.format_srt": "SRT (läuft überall, weniger Stil)", "set.format_ass": "ASS (genaue Farben und Position)",
-    "set.flag": "Art der Spur in Plex",
+    "set.flag": "Art der Spur",
     "set.flag_forced": "Forced: „English (Forced)“, wird automatisch eingeschaltet",
-    "set.flag_sdh": "SDH: „English SDH“", "set.flag_none": "Normal: „English“",
+    "set.flag_forced@jellyfin": "Forced: „English - Forced“, kann automatisch angehen",
+    "set.flag_sdh": "SDH: „English SDH“", "set.flag_sdh@jellyfin": "SDH: „English - Hearing Impaired“", "set.flag_none": "Normal: „English“",
     "set.merge": "Zusammenführen", "set.merge_combined": "Zusammengefasst (eine Zeile pro Moment, am kompatibelsten)", "set.merge_separate": "Getrennt (überlappende Untertitel)",
     "set.output_help": "Beispiel: <code>Der Film (2020).mkv</code> → <code id=\"filename-example\"></code>. Eine vorhandene Datei mit diesem Namen wird als <code>.orig</code> gesichert. Einen freien Namen für die Spur erlaubt Plex bei externen Untertiteln nicht, deshalb erkennst du sie an der Art der Spur.",
-    "set.refresh": "Plex nach dem Speichern aktualisieren",
+    "set.output_help@jellyfin": "Beispiel: <code>Der Film (2020).mkv</code> → <code id=\"filename-example\"></code>. Eine vorhandene Datei mit diesem Namen wird als <code>.orig</code> gesichert. Die Art der Spur steht in Jellyfin im Namen der Spur. Ob Forced-Spuren automatisch angehen, hängt von deinem Jellyfin-Profil ab (Einstellungen → Untertitel).",
+    "set.refresh": "{server} nach dem Speichern aktualisieren",
     "set.test": "Verbindungen testen", "set.save": "Speichern", "set.saved": "Einstellungen gespeichert",
-    "test.plex": "Plex", "test.wjs": "whenjumpscare.com", "test.os": "OpenSubtitles",
+    "test.wjs": "whenjumpscare.com", "test.os": "OpenSubtitles",
     "det.close": "Schließen", "det.loading": "Lade Jumpscare-Daten …",
     "det.major": "{n} heftig", "det.minor": "{n} leicht", "det.created": "Erstellt",
-    "det.no_data": "Falls Plex den falschen Film erkannt hat, kannst du die TMDB-ID von whenjumpscare.com selbst eintragen.",
+    "det.no_data": "Falls {server} den falschen Film erkannt hat, kannst du die TMDB-ID von whenjumpscare.com selbst eintragen.",
     "det.when": "Wann es knallt", "det.show_all": "Alle Zeitpunkte anzeigen (Spoiler!)", "det.sev_major": "HEFTIG", "det.sev_minor": "leicht",
     "det.offset": "Zeitversatz (Sekunden)", "det.offset_help": "Positiv, wenn deine Fassung später dran ist. Falls du ihn ungefähr kennst, trag ihn vor dem Erkennen ein.",
-    "det.tmdb": "TMDB-ID", "det.tmdb_help": "Nur ändern, wenn Plex den Film falsch zugeordnet hat.",
+    "det.tmdb": "TMDB-ID", "det.tmdb_help": "Nur ändern, wenn {server} den Film falsch zugeordnet hat.",
     "det.detect": "Erkennen", "det.detecting": "Höre hin …",
     "det.auto": "Versatz beim Erstellen automatisch erkennen",
     "det.folder": "Der Film-Ordner ist im Container nicht beschreibbar:", "det.folder_help": "Prüfe Volume und Pfad-Zuordnung in den Einstellungen.",
@@ -135,11 +149,14 @@ function langOptions(selected) {
     .map(({ c, n }) => `<option value="${c}" ${c === selected ? "selected" : ""}>${n}</option>`).join("");
 }
 
+let SERVER = "plex"; // media server the texts talk about: plex | jellyfin
 let LANG = localStorage.getItem("ui_language") || "en";
 
 function t(key, vars = {}) {
-  let s = (I18N[LANG] && I18N[LANG][key]) ?? I18N.en[key] ?? key;
-  for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
+  // "key@jellyfin" replaces "key" where Jellyfin works differently
+  const find = (k) => (I18N[LANG] && I18N[LANG][k]) ?? I18N.en[k];
+  let s = find(`${key}@${SERVER}`) ?? find(key) ?? key;
+  for (const [k, v] of Object.entries({ server: SERVER === "jellyfin" ? "Jellyfin" : "Plex", ...vars })) s = s.replaceAll(`{${k}}`, v);
   return s;
 }
 
@@ -149,6 +166,11 @@ function applyI18n(root = document) {
   for (const el of root.querySelectorAll("[data-i18n-html]")) el.innerHTML = t(el.dataset.i18nHtml);
   for (const el of root.querySelectorAll("[data-i18n-ph]")) el.placeholder = t(el.dataset.i18nPh);
   for (const el of root.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
+}
+
+function setServer(server) {
+  SERVER = server === "jellyfin" ? "jellyfin" : "plex";
+  applyI18n();
 }
 
 function setLang(lang) {

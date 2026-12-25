@@ -3,16 +3,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 import traceback
 import uuid
 from pathlib import Path
 
-from . import config, scaredata
+from . import config, mediaserver, scaredata
 from . import offset as offset_mod
 from .i18n import AppError, error_text, tr
-from .plex import Plex
 from .sources import get_dialogue, is_writable_dir
 from .subtitles import WarningStyle, merge_ass, merge_srt, parse_srt
 
@@ -38,6 +38,25 @@ def _save_state(state: dict) -> None:
     tmp.replace(_state_file())
 
 
+def _movie_stem(subtitle_path: str) -> str:
+    """'/m/Film.en.forced.ass' -> '/m/Film', the same as the video path without its extension."""
+    return re.sub(r"\.[^./\\]+(\.(forced|sdh))?\.(ass|srt)$", "", subtitle_path)
+
+
+def state_by_movie(state: dict) -> dict[str, str]:
+    return {_movie_stem(e.get("path", "")): k for k, e in state.items()}
+
+
+def find_key(state: dict, rating_key: str, video: Path | None, by_movie: dict | None = None) -> str | None:
+    """State key of a movie. Plex and Jellyfin use different ids for the same file, so a movie
+    that got its warnings through the other server is found by its path."""
+    if str(rating_key) in state:
+        return str(rating_key)
+    if video is None:
+        return None
+    return (state_by_movie(state) if by_movie is None else by_movie).get(str(video.with_suffix("")))
+
+
 def _sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
@@ -59,10 +78,11 @@ def style_from(settings: dict, offset: float = 0.0) -> WarningStyle:
     )
 
 
-def movie_language(rating_key: str, settings: dict) -> str:
+def movie_language(rating_key: str, settings: dict, video: Path | None = None) -> str:
     """Per-movie choice (remembered from the last run) or the fixed language."""
     if settings.get("language_mode") == "per_movie":
-        entry = load_state().get(str(rating_key)) or {}
+        state = load_state()
+        entry = state.get(find_key(state, rating_key, video) or "") or {}
         if entry.get("language"):
             return entry["language"]
     return (settings.get("language") or "en").strip().lower()
@@ -109,11 +129,11 @@ def _logger(job: dict, lang: str):
 
 
 def _prepare(job: dict, settings: dict, tmdb_override: int | None, log, need_write: bool = True):
-    plex = Plex(settings["plex_url"], settings["plex_token"])
-    log("job.load_movie")
-    movie = plex.movie(job["rating_key"])
+    server = mediaserver.connect(settings)
+    log("job.load_movie", server=server.name)
+    movie = server.movie(job["rating_key"])
     if not movie["files"]:
-        raise AppError("job.no_file")
+        raise AppError("job.no_file", server=server.name)
     video = Path(config.map_path(movie["files"][0], settings))
     folder_ok = is_writable_dir(video.parent) if need_write else video.exists()
     if not folder_ok:
@@ -125,7 +145,7 @@ def _prepare(job: dict, settings: dict, tmdb_override: int | None, log, need_wri
         raise AppError("job.no_scares")
     majors = sum(1 for s in scares if s.severity == "major")
     log("job.scares_found", n=len(scares), major=majors, minor=len(scares) - majors)
-    return plex, movie, video, scares
+    return server, movie, video, scares
 
 
 def _detect(video: Path, scares, settings: dict, log, hint: float | None = None) -> dict:
@@ -167,7 +187,7 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
     lang = settings.get("ui_language", "en")
     log = _logger(job, lang)
     try:
-        plex, movie, video, scares = _prepare(job, settings, tmdb_override, log)
+        server, movie, video, scares = _prepare(job, settings, tmdb_override, log)
 
         detected = None
         if auto_offset:
@@ -183,7 +203,8 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
 
         out = output_path(video, settings)
         state = load_state()
-        _cleanup_previous(state.get(str(job["rating_key"])), out, log)
+        prev = state.get(find_key(state, job["rating_key"], video) or "")
+        _cleanup_previous(prev, out, log)
         own_hashes = {v.get("sha") for v in state.values()}
         backup = None
         if out.exists() and _sha(out) not in own_hashes:
@@ -191,6 +212,8 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
             if not backup.exists():
                 out.rename(backup)
                 log("job.backup", name=backup.name)
+        elif prev and prev.get("path") == str(out) and prev.get("backup"):
+            backup = Path(prev["backup"])  # created again: still remember the original
 
         dialogue_cues = []
         source = tr(lang, "src.warnings_only")
@@ -215,6 +238,7 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
 
         with _state_lock:
             state = load_state()
+            state.pop(find_key(state, job["rating_key"], video) or "", None)
             state[str(job["rating_key"])] = {
                 "path": str(out), "sha": _sha(out), "created": time.time(),
                 "jumpscares": len(scares), "source": source, "offset": offset,
@@ -225,10 +249,10 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
 
         if settings.get("refresh_plex", True):
             try:
-                plex.refresh(job["rating_key"])
-                log("job.refresh")
+                server.refresh(job["rating_key"])
+                log("job.refresh", server=server.name)
             except Exception as e:  # noqa: BLE001
-                log("job.refresh_failed", error=str(e))
+                log("job.refresh_failed", server=server.name, error=str(e))
         job["result"] = {"path": str(out), "source": source, "jumpscares": len(scares),
                          "offset": offset, "detected": detected, "warnings_only": warnings_only}
         job["status"] = "done"
@@ -238,7 +262,7 @@ def _run(job: dict, offset: float, tmdb_override: int | None, warnings_only: boo
 
 def _cleanup_previous(entry: dict | None, new_out: Path, log) -> None:
     """If the file name or format changed since the last run, delete our old file
-    (and put back the original it replaced), so Plex doesn't show two tracks."""
+    (and put back the original it replaced), so the media server doesn't show two tracks."""
     if not entry or entry.get("path") == str(new_out):
         return
     old = Path(entry["path"])
@@ -251,11 +275,11 @@ def _cleanup_previous(entry: dict | None, new_out: Path, log) -> None:
         log("job.restored", name=old.name)
 
 
-def remove(rating_key: str) -> dict:
+def remove(rating_key: str, video: Path | None = None) -> dict:
     """Deletes our generated file and restores a backed-up original."""
     with _state_lock:
         state = load_state()
-        entry = state.pop(str(rating_key), None)
+        entry = state.pop(find_key(state, rating_key, video) or "", None)
         if not entry:
             return {"removed": False}
         p = Path(entry["path"])

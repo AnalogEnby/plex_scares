@@ -10,7 +10,7 @@ from pathlib import Path
 CONFIG_DIR = Path(os.environ.get("CONFIG_DIR", "/config"))
 _lock = threading.Lock()
 
-SECRET_KEYS = {"plex_token", "opensubtitles_api_key", "opensubtitles_password"}
+SECRET_KEYS = {"plex_token", "jellyfin_token", "opensubtitles_api_key", "opensubtitles_password"}
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -20,11 +20,25 @@ def _env_bool(name: str, default: bool) -> bool:
     return v.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _default_server() -> str:
+    server = os.environ.get("MEDIA_SERVER", "").strip().lower()
+    if server in ("plex", "jellyfin"):
+        return server
+    return "jellyfin" if os.environ.get("JELLYFIN_API_KEY") and not os.environ.get("PLEX_TOKEN") else "plex"
+
+
 def defaults() -> dict:
     return {
+        "media_server": _default_server(),  # plex | jellyfin
         "plex_url": os.environ.get("PLEX_URL", "http://plex:32400"),
         "plex_token": os.environ.get("PLEX_TOKEN", ""),
-        # one mapping per line: "<path as Plex sees it>=<path inside this container>"
+        "jellyfin_url": os.environ.get("JELLYFIN_URL", "http://host.docker.internal:8096"),
+        # access token from signing in (web UI) or an API key; an API key has no user
+        "jellyfin_token": os.environ.get("JELLYFIN_API_KEY", ""),
+        "jellyfin_user_id": "",
+        "jellyfin_user_name": "",
+        "jellyfin_device_id": "",
+        # one mapping per line: "<path as the media server sees it>=<path inside this container>"
         "path_mappings": os.environ.get("PATH_MAPPINGS", ""),
         "opensubtitles_api_key": os.environ.get("OPENSUBTITLES_API_KEY", ""),
         "opensubtitles_username": os.environ.get("OPENSUBTITLES_USERNAME", ""),
@@ -35,7 +49,7 @@ def defaults() -> dict:
         "language_mode": os.environ.get("LANGUAGE_MODE", "fixed"),  # fixed | per_movie
         "ui_language": os.environ.get("UI_LANGUAGE", "en"),  # en | de
         "output_format": os.environ.get("OUTPUT_FORMAT", "ass"),  # ass | srt
-        # Movie.<language>[.<flag>].ass  — flag: "forced", "sdh" or "" (Plex shows it in the track name)
+        # Movie.<language>[.<flag>].ass  — flag: "forced", "sdh" or "" (shown in the track name)
         "subtitle_flag": os.environ.get("SUBTITLE_FLAG", "forced"),
         "auto_offset": _env_bool("AUTO_OFFSET", True),
         "lead_seconds": int(os.environ.get("LEAD_SECONDS", "5")),
@@ -100,17 +114,17 @@ def public(settings: dict) -> dict:
     return out
 
 
-def map_path(plex_path: str, settings: dict) -> str:
+def map_path(server_path: str, settings: dict) -> str:
     best = None
     for line in str(settings.get("path_mappings", "")).replace(";", "\n").splitlines():
         if "=" not in line:
             continue
         src, dst = (p.strip() for p in line.split("=", 1))
-        if src and plex_path.startswith(src) and (best is None or len(src) > len(best[0])):
+        if src and server_path.startswith(src) and (best is None or len(src) > len(best[0])):
             best = (src, dst)
     if best:
-        rest = plex_path[len(best[0]):]
-        if "\\" in plex_path:  # Windows Plex paths
+        rest = server_path[len(best[0]):]
+        if "\\" in server_path:  # Windows paths
             rest = rest.replace("\\", "/")
         return best[1].rstrip("/") + "/" + rest.lstrip("/")
-    return plex_path
+    return server_path

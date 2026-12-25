@@ -44,6 +44,10 @@ async function loadLibraries() {
   try {
     state.libraries = await api("/api/libraries");
   } catch (e) {
+    // don't leave movies of another media server on screen
+    state.libraries = [];
+    state.movies = [];
+    $("#library-chips").innerHTML = $("#grid").innerHTML = $("#movie-count").textContent = "";
     st.hidden = false;
     st.innerHTML = `<span class="ms">link_off</span><p class="title-medium">${esc(t("lib.no_plex"))}</p><p class="body-medium">${esc(e.message)}</p>
       <button class="btn tonal" onclick="showView('settings')"><span class="ms">settings</span>${esc(t("lib.open_settings"))}</button>`;
@@ -335,14 +339,117 @@ async function loadSettings() {
     state.settings = await api("/api/settings");
   } catch (e) { snack(e.message); return; }
   if (state.settings.ui_language && state.settings.ui_language !== LANG) setLang(state.settings.ui_language);
+  setServer(state.settings.media_server);
   form.elements.language.innerHTML = langOptions(state.settings.language || "en");
   for (const [k, v] of Object.entries(state.settings)) {
     const el = form.elements[k];
     if (!el) continue;
     if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? "";
   }
+  showServer();
   updatePreview();
 }
+
+/* ---- media server: Plex or Jellyfin */
+let quickRun = 0; // only the latest Quick Connect request may update the page
+
+function showServer() {
+  const jf = form.elements.media_server.value === "jellyfin";
+  $("#server-plex").hidden = jf;
+  $("#server-jellyfin").hidden = !jf;
+  renderJellyfin();
+}
+
+function renderJellyfin(error = "") {
+  quickRun++;
+  const s = state.settings || {};
+  const box = $("#jf-account");
+  const err = error ? `<div class="result err" role="alert"><span class="ms">error</span><div>${esc(error)}</div></div>` : "";
+  if (s.jellyfin_token) {
+    box.innerHTML = `<div class="result ok account"><span class="ms">check_circle</span><div>${esc(s.jellyfin_user_name ? t("jf.signed_in", { user: s.jellyfin_user_name }) : t("jf.api_key"))}</div>
+      <button type="button" class="btn text" id="jf-logout">${esc(t("jf.sign_out"))}</button></div>${err}`;
+    $("#jf-logout").addEventListener("click", jellyfinLogout);
+    return;
+  }
+  // no name attributes: these inputs are not settings and must not be saved
+  box.innerHTML = `<button type="button" class="btn filled" id="jf-quick"><span class="ms">bolt</span>${esc(t("jf.quick"))}</button>
+    <p class="supporting">${esc(t("jf.quick_help"))}</p>
+    <p class="section-title jf-or">${esc(t("jf.or"))}</p>
+    <div class="row">
+      <div class="field"><input id="jf-user" placeholder=" " autocomplete="username"><label for="jf-user">${esc(t("jf.user"))}</label></div>
+      <div class="field"><input id="jf-pass" type="password" placeholder=" " autocomplete="current-password"><label for="jf-pass">${esc(t("jf.password"))}</label>
+        <p class="supporting">${esc(t("jf.password_help"))}</p></div>
+    </div>
+    <button type="button" class="btn tonal" id="jf-login">${esc(t("jf.sign_in"))}</button>${err}`;
+  $("#jf-quick").addEventListener("click", jellyfinQuick);
+  $("#jf-login").addEventListener("click", jellyfinLogin);
+  for (const id of ["#jf-user", "#jf-pass"]) {
+    $(id).addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault(); // don't submit the settings form
+      jellyfinLogin();
+    });
+  }
+}
+
+const jellyfinUrl = () => form.elements.jellyfin_url.value;
+
+async function jellyfinDone() {
+  // only take over the account, so unsaved changes elsewhere in the form survive
+  state.settings = await api("/api/settings");
+  form.elements.jellyfin_url.value = state.settings.jellyfin_url;
+  renderJellyfin();
+  loadLibraries();
+}
+
+async function jellyfinLogin() {
+  const btn = $("#jf-login");
+  if (btn.disabled) return;
+  const username = $("#jf-user").value;
+  btn.disabled = $("#jf-quick").disabled = true;
+  try {
+    await api("/api/jellyfin/login", { method: "POST", body: JSON.stringify({ url: jellyfinUrl(), username, password: $("#jf-pass").value }) });
+    await jellyfinDone();
+  } catch (e) {
+    renderJellyfin(e.message);
+    if ($("#jf-user")) $("#jf-user").value = username;
+  }
+}
+
+async function jellyfinQuick() {
+  $("#jf-quick").disabled = $("#jf-login").disabled = true;
+  const run = ++quickRun;
+  try {
+    const q = await api("/api/jellyfin/quickconnect", { method: "POST", body: JSON.stringify({ url: jellyfinUrl() }) });
+    if (run !== quickRun) return;
+    $("#jf-account").innerHTML = `<p class="body-medium">${esc(t("jf.code"))}</p><p class="quick-code">${esc(q.code)}</p>
+      <div class="progress slim"><div class="linear"></div><p class="body-medium muted" role="status">${esc(t("jf.waiting"))}</p></div>
+      <button type="button" class="btn text" id="jf-cancel">${esc(t("jf.cancel"))}</button>`;
+    $("#jf-cancel").addEventListener("click", () => renderJellyfin());
+    while (run === quickRun) {
+      await sleep(2000);
+      if (run !== quickRun) return;
+      const r = await api(`/api/jellyfin/quickconnect/${q.id}`, { method: "POST" });
+      if (r.status === "done") return await jellyfinDone();
+    }
+  } catch (e) {
+    if (run === quickRun) renderJellyfin(e.message);
+  }
+}
+
+async function jellyfinLogout() {
+  try {
+    await api("/api/jellyfin/logout", { method: "POST" });
+    await jellyfinDone();
+    snack(t("jf.signed_out"));
+  } catch (e) { snack(e.message); }
+}
+
+form.elements.media_server.addEventListener("change", (e) => {
+  setServer(e.target.value);
+  showServer();
+  updatePreview();
+});
 
 function formData() {
   const out = {};
@@ -391,6 +498,7 @@ form.addEventListener("input", updatePreview);
 form.elements.ui_language.addEventListener("change", (e) => {
   setLang(e.target.value);
   form.elements.language.innerHTML = langOptions(form.elements.language.value);
+  renderJellyfin();
   updatePreview();
   renderGrid();
 });
@@ -410,7 +518,7 @@ $("#test-btn").addEventListener("click", async () => {
   try {
     await api("/api/settings", { method: "PUT", body: JSON.stringify(formData()) });
     const r = await api("/api/settings/test", { method: "POST" });
-    const names = { plex: t("test.plex"), whenjumpscare: t("test.wjs"), wheresthejump: "wheresthejump.com", opensubtitles: t("test.os") };
+    const names = { server: SERVER === "jellyfin" ? "Jellyfin" : "Plex", whenjumpscare: t("test.wjs"), wheresthejump: "wheresthejump.com", opensubtitles: t("test.os") };
     out.innerHTML = Object.entries(r).map(([k, v]) =>
       `<div class="result ${v.ok ? "ok" : "err"}"><span class="ms">${v.ok ? "check_circle" : "error"}</span><div><strong>${esc(names[k])}:</strong> ${esc(v.msg)}</div></div>`).join("");
   } catch (e) {
@@ -422,9 +530,9 @@ $("#test-btn").addEventListener("click", async () => {
 applyI18n();
 api("/api/settings").then((s) => {
   state.settings = s;
+  setServer(s.media_server);
   if (s.ui_language && s.ui_language !== LANG) { setLang(s.ui_language); renderGrid(); }
-}).catch(() => {});
+}).catch(() => {}).finally(loadLibraries);
 showView(location.hash === "#settings" ? "settings" : "library");
 window.addEventListener("hashchange", () => showView(location.hash === "#settings" ? "settings" : "library"));
-loadLibraries();
 api("/healthz").then((h) => { $("#app-version").textContent = `Plex Scares ${h.version}`; }).catch(() => {});
